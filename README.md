@@ -100,8 +100,12 @@ Then every time (from the `ui` folder):
    date, overtime, ...), the player (name, color, result, teammates, opponents, ...) or any stat.
    Names match exactly; if a name is in your "Combine names" list, a **Combine?** button appears next to
    it and adds that player's other names to the condition (× hides the button for that name).
-   There is no "ranked" column in tagpro.eu's data; public games with an 8 minute time limit and no
-   more than 8 players come close.
+   **Ranked game** (*Ranked game is yes*) keeps only ranked games. tagpro.eu doesn't mark them, so the
+   script goes by the group and the time limit: a public game (not a group) with an 8 minute limit is
+   ranked. Normal public games are 6 minutes, and group games can be any length, 8 included, so both
+   are needed. Ranked started on 27 March 2025 (around match 3934000); there are no public 8 minute
+   games before that. Only CTF ranked games are kept: the neutral flag ones are skipped like every
+   other neutral flag game.
 3. **Output**: CSV or JSON; per-match stats and/or combined stats, and where to save them.
 4. **Combine names** (optional): "+ Add player", type the main name and their other names separated by
    commas. Or paste many at once, one player per line: `NewName: OldName, SmurfName`,
@@ -139,12 +143,11 @@ Then every time (from the `ui` folder):
 ### Filter files
 
 One condition per line: a column, an operator and a value. All lines must be true; a line saying `or`
-starts another set, and a row is kept if any set is true. Example: PlayerOne's public 8 minute games with
+starts another set, and a row is kept if any set is true. Example: PlayerOne's ranked games with
 PlayerTwo on their team, or any game PlayerOne won by 3 or more:
 
     player = PlayerOne
-    group = 0
-    time_limit = 8
+    ranked = yes
     teammates has any PlayerTwo
     or
     player = PlayerOne
@@ -152,9 +155,9 @@ PlayerTwo on their team, or any game PlayerOne won by 3 or more:
 
 Operators: `=`, `!=`, `<`, `<=`, `>`, `>=`, `contains`, `!contains`, `one of` (comma list); for the name
 lists `teammates`, `opponents` and `in_game` (everyone in the match): `has any`, `has all`, `has none`.
-Any per-match column works, including `mode` (ctf, nf, other), `server`, `time_limit`, `game_minutes`,
-`players_in_game`, `finished`, `map_author` and `date` (YYYY-MM-DD). Filtering on `mode` takes in every
-game mode, not only CTF.
+Any per-match column works, including `mode` (ctf, nf, other), `ranked` (yes/no: public and 8
+minutes), `group`, `server`, `time_limit`, `game_minutes`, `players_in_game`, `finished`,
+`map_author` and `date` (YYYY-MM-DD). Filtering on `mode` takes in every game mode, not only CTF.
 
 ## Files
 

@@ -207,6 +207,7 @@ byId('import-names-button').onclick = () => {
 const FILTER_COLUMNS = {
   'The match': [
     ['mode', 'Mode (ctf, nf, other)', 'text'], ['group', 'Group game (yes/no)', 'yesno'],
+    ['ranked', 'Ranked game (yes/no)', 'yesno'],
     ['time_limit', 'Time limit (minutes)', 'number'], ['players_in_game', 'Players in the game (subs count)', 'number'],
     ['game_minutes', 'Game length (minutes)', 'number'], ['finished', 'Finished (yes/no)', 'yesno'],
     ['overtime', 'Went to overtime (yes/no)', 'yesno'], ['clutch_time', 'Had clutch time (yes/no)', 'yesno'],
