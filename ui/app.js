@@ -207,7 +207,6 @@ byId('import-names-button').onclick = () => {
 const FILTER_COLUMNS = {
   'The match': [
     ['mode', 'Mode (ctf, nf, other)', 'text'], ['group', 'Group game (yes/no)', 'yesno'],
-    ['ranked', 'Ranked game (yes/no)', 'yesno'],
     ['time_limit', 'Time limit (minutes)', 'number'], ['players_in_game', 'Players in the game (subs count)', 'number'],
     ['game_minutes', 'Game length (minutes)', 'number'], ['finished', 'Finished (yes/no)', 'yesno'],
     ['overtime', 'Went to overtime (yes/no)', 'yesno'], ['clutch_time', 'Had clutch time (yes/no)', 'yesno'],
@@ -217,7 +216,7 @@ const FILTER_COLUMNS = {
   ],
   'The player': [
     ['player', 'Player', 'text'], ['played_as', 'Name used in that game', 'text'], ['auth', 'Registered name (yes/no)', 'yesno'],
-    ['color', 'Color (red, blue)', 'text'], ['teammates', 'Teammates', 'list'], ['opponents', 'Opponents', 'list'],
+    ['color', 'Color (red, blue)', 'text'], ['team_name', 'Team name', 'text'], ['teammates', 'Teammates', 'list'], ['opponents', 'Opponents', 'list'],
     ['result', 'Result (W, L, T)', 'text'], ['minutes', 'Minutes played', 'number'],
     ['caps_for', 'Team caps', 'number'], ['caps_against', 'Caps against', 'number'], ['cap_diff', 'Cap difference', 'number'],
   ],
@@ -416,6 +415,21 @@ byId('show-filters-button').onclick = () => {
   if (!byId('filters-section').hidden && !filterGroups.length) { filterGroups.push([newCondition()]); saveFilters(); showFilters(); }
 };
 byId('add-filter-group-button').onclick = () => { filterGroups.push([newCondition()]); saveFilters(); showFilters(); };
+// ranked games: tagpro.eu doesn't mark them, but they are the public games with an 8 minute limit;
+// both conditions go into every box (a new box if there is none)
+const RANKED = [{ column: 'group', op: '=', value: 'no' }, { column: 'time_limit', op: '=', value: '8' }];
+byId('ranked-filter-button').onclick = () => {
+  if (!filterGroups.length) filterGroups.push([]);
+  for (const group of filterGroups) {
+    const blank = group.findIndex((c) => c.value.trim() === '');
+    if (blank >= 0) group.splice(blank, 1);
+    for (const want of RANKED) {
+      if (!group.some((c) => c.column === want.column && c.op === want.op && c.value.trim().toLowerCase() === want.value)) group.push({ ...want });
+    }
+  }
+  saveFilters();
+  showFilters();
+};
 byId('clear-filters-button').onclick = () => { filterGroups = []; saveFilters(); showFilters(); };
 
 const FILTER_OPS = ['has all', 'has any', 'has none', 'one of', '!contains', 'contains', '<=', '>=', '!=', '=', '<', '>'];

@@ -35,8 +35,9 @@
 // Filters (--filter FILE): one condition per line, "column operator value". The lines of a group must
 // all be true (and); a line saying just "or" starts another group, and a row is kept if any group is
 // true. Any per-match column works, plus in_game (everyone in the match). For example, ranked games
-// (public, 8 minutes: see isRanked) where PlayerOne was on PlayerTwo's team:
-//   ranked = yes
+// (public with an 8 minute limit: tagpro.eu doesn't mark them) where PlayerOne was on PlayerTwo's team:
+//   group = no
+//   time_limit = 8
 //   player = PlayerOne
 //   teammates has any PlayerTwo
 // Operators: = != < <= > >= contains !contains "one of" (comma list); for teammates, opponents and
@@ -507,11 +508,6 @@ function isCtf(m) {
   const s = flagStands(m.map && m.map.tiles);
   return !!(s[1] && s[2]);
 }
-// Ranked (matchmaking, since match ~3934000 on 27 Mar 2025): a public game with an 8 minute limit.
-// tagpro.eu has no ranked field, but public games are otherwise 6 minutes (3-4 for small modes), and
-// these 8 minute ones are all on the Chicago servers, with ranked's own maps, 8 players and no subs.
-// Groups can set 8 minutes too, so the group matters as much as the time limit.
-const isRanked = (m) => !m.group && m.timeLimit === 8;
 // 'ctf', 'nf' (neutral flag) or 'other'
 function gameMode(m) {
   if (isCtf(m)) return 'ctf';
@@ -739,10 +735,11 @@ function matchStats(id, raw, maps, allModes) {
     const capsFor = team ? teamScore[team] : 0, capsAgainst = team ? teamScore[3 - team] : 0;
     return {
       match_id: id, date: m.date ? new Date(m.date * 1000).toISOString().slice(0, 10) : '',
-      map: m.map?.name ?? '', map_author: m.map?.author ?? '', mode, official: m.official ? 1 : 0, group: m.group ? 1 : 0, ranked: isRanked(m) ? 1 : 0,
+      map: m.map?.name ?? '', map_author: m.map?.author ?? '', mode, official: m.official ? 1 : 0, group: m.group ? 1 : 0,
       server: (m.server || '').replace(/^tagpro-/, '').replace(/\.koalabeast\.com$/, ''), time_limit: m.timeLimit ?? '',
       game_minutes: round(duration / FPS / 60), finished: m.finished ? 1 : 0, players_in_game: playersInGame,
       player: s.name, played_as: s.name, auth: s.auth ? 1 : 0, color: team === 1 ? 'red' : team === 2 ? 'blue' : '',
+      team_name: team ? String(m.teams?.[team - 1]?.name ?? '') : '',
       teammates: '', opponents: '',
       result: !team ? '' : capsFor > capsAgainst ? 'W' : capsFor < capsAgainst ? 'L' : 'T',
       overtime: wentToOvertime ? 1 : 0, clutch_time: hadClutch ? 1 : 0,

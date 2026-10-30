@@ -26,7 +26,7 @@ match in a bulk file, a range of match ids, or a list of ids. The results are sa
 one row per player per match, and/or one row per player with everything added up. Players who used
 several names can be combined.
 
-Each per-match row has the match number, date, map, color (red/blue), result (W/L/T), whether the
+Each per-match row has the match number, date, map, color (red/blue), team name, result (W/L/T), whether the
 game went to overtime or clutch time, and all the stats; the combined rows add wins, losses, ties
 and overtime wins/losses. GASP and NISH are the league's own formulas, and TagPro Reference's
 key returns and saves are there too.
@@ -100,12 +100,11 @@ Then every time (from the `ui` folder):
    date, overtime, ...), the player (name, color, result, teammates, opponents, ...) or any stat.
    Names match exactly; if a name is in your "Combine names" list, a **Combine?** button appears next to
    it and adds that player's other names to the condition (× hides the button for that name).
-   **Ranked game** (*Ranked game is yes*) keeps only ranked games. tagpro.eu doesn't mark them, so the
-   script goes by the group and the time limit: a public game (not a group) with an 8 minute limit is
-   ranked. Normal public games are 6 minutes, and group games can be any length, 8 included, so both
-   are needed. Ranked started on 27 March 2025 (around match 3934000); there are no public 8 minute
-   games before that. Only CTF ranked games are kept: the neutral flag ones are skipped like every
-   other neutral flag game.
+   **Ranked games only** adds *Group game is no* and *Time limit is 8* to every box. tagpro.eu
+   doesn't mark ranked games, but they are the public games with an 8 minute limit: normal public
+   games are 6 minutes, and group games can be any length, 8 included, so both are needed. Ranked
+   started on 27 March 2025 (around match 3934000); there are no public 8 minute games before that.
+   Neutral flag ranked games are skipped like every other neutral flag game.
 3. **Output**: CSV or JSON; per-match stats and/or combined stats, and where to save them.
 4. **Combine names** (optional): "+ Add player", type the main name and their other names separated by
    commas. Or paste many at once, one player per line: `NewName: OldName, SmurfName`,
@@ -143,11 +142,12 @@ Then every time (from the `ui` folder):
 ### Filter files
 
 One condition per line: a column, an operator and a value. All lines must be true; a line saying `or`
-starts another set, and a row is kept if any set is true. Example: PlayerOne's ranked games with
-PlayerTwo on their team, or any game PlayerOne won by 3 or more:
+starts another set, and a row is kept if any set is true. Example: PlayerOne's ranked games (public,
+8 minutes) with PlayerTwo on their team, or any game PlayerOne won by 3 or more:
 
     player = PlayerOne
-    ranked = yes
+    group = no
+    time_limit = 8
     teammates has any PlayerTwo
     or
     player = PlayerOne
@@ -155,9 +155,9 @@ PlayerTwo on their team, or any game PlayerOne won by 3 or more:
 
 Operators: `=`, `!=`, `<`, `<=`, `>`, `>=`, `contains`, `!contains`, `one of` (comma list); for the name
 lists `teammates`, `opponents` and `in_game` (everyone in the match): `has any`, `has all`, `has none`.
-Any per-match column works, including `mode` (ctf, nf, other), `ranked` (yes/no: public and 8
-minutes), `group`, `server`, `time_limit`, `game_minutes`, `players_in_game`, `finished`,
-`map_author` and `date` (YYYY-MM-DD). Filtering on `mode` takes in every game mode, not only CTF.
+Any per-match column works, including `mode` (ctf, nf, other), `group`, `team_name`, `server`,
+`time_limit`, `game_minutes`, `players_in_game`, `finished`, `map_author` and `date` (YYYY-MM-DD).
+Filtering on `mode` takes in every game mode, not only CTF.
 
 ## Files
 
