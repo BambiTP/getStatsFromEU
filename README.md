@@ -87,11 +87,18 @@ Then every time (from the `ui` folder):
 
 ### Steps in the app
 
-1. **Where the matches come from**: Bulk, either *from a bulk file on this computer* ("Add files…": one or more; a match in several of them counts once)
-   or *download from tagpro.eu*; or *individual matches* (one request every 2 seconds, so best for a
-   few hundred matches at most). For bulk you can choose a maps file you already have, or click
-   "Download…" to save tagpro.eu's maps file somewhere and reuse it.
-2. **Which matches**: all matches in the bulk file, a range of ids, or a list (ids, ranges like
+1. **Where the matches come from**: *match files on this computer*, or *download from tagpro.eu*.
+   - Match files are tagpro.eu bulk files (.json or .json.gz) or single matches named after their id
+     (`4078724.json`, the way tagpro.eu serves one match). Drop files or folders on the box, or use
+     "Add files…" / "Add folders…" (several at once). A folder means every match file in it and in its
+     folders, so a folder of seasons, one season or one week all work.
+   - Everything added shows as a list: ▸ opens a folder, each row says how many matches are in it, and
+     ✕ leaves a folder or a single match out (＋ puts it back). A match in more than one place counts once.
+   - Downloading is either *in big pieces* (fast) or *one match at a time* (one request every 2 seconds,
+     so best for a few hundred matches at most); both keep what they download in the "cache" folder.
+   - You can choose a maps file you already have, or click "Download…" to save tagpro.eu's maps file
+     somewhere and reuse it.
+2. **Which matches**: all the matches in the files added, a range of ids, or a list (ids, ranges like
    `4307000-4307100`, or tagpro.eu links).
    **Filters…** (optional) keeps only the rows you want. Each condition is a column, a comparison and a
    value, e.g. *Time limit is 8* or *Teammates include any of PlayerTwo*. Every condition in a box has
@@ -125,7 +132,8 @@ Then every time (from the `ui` folder):
 
 | Option | What it does |
 |---|---|
-| `--bulk FILE` | the bulk file (or a folder of them); give it several times for several files |
+| `--bulk PATH` | a match file (a bulk file, or one match named `<id>.json`) or a folder of them, any depth; give it several times for several |
+| `--bulk-list FILE` | more `--bulk` paths, one per line |
 | `--all` | every match in the bulk file |
 | `--ids FILE` | a text file of ids, ranges or links |
 | `--download` | download the bulk matches from tagpro.eu instead of using `--bulk` |

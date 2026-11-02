@@ -23,8 +23,10 @@
 //   --all-modes       keep non-CTF matches (neutral flag, Marsball, ...) instead of skipping them
 //   --filter FILE     keep only the rows that pass these conditions (see "Filters" below)
 //   --maps FILE       tagpro.eu bulk maps file (bulk mode)               default ~/tagpro.eu/maps.json
-//   --bulk PATH       bulk file, or folder of bulk files (bulk mode;     default ~/tagpro.eu
-//                     give it more than once for several)
+//   --bulk PATH       a match file or a folder of them, any depth (bulk  default ~/tagpro.eu
+//                     mode; give it more than once for several). A match file is a tagpro.eu
+//                     bulk file, or one match as tagpro.eu serves it, named <match id>.json
+//   --bulk-list FILE  more --bulk paths, one per line
 //   --download        bulk mode: fetch the id range from tagpro.eu's bulk endpoint into --cache first
 //   --cache DIR       where downloads are kept and reused               default ./cache
 //   --delay MS        wait between tagpro.eu requests                    default 2000 (the minimum)
@@ -111,6 +113,11 @@ function parseArgs(argv) {
     else if (a === '--all-modes') opt.allModes = true;
     else if (a === '--maps') opt.maps = next();
     else if (a === '--bulk') opt.bulk.push(next());
+    else if (a === '--bulk-list') {
+      const file = next();
+      if (!fs.existsSync(file)) die(`no file at ${file}`);
+      opt.bulk.push(...fs.readFileSync(file, 'utf8').split(/\r?\n/).map((line) => line.trim()).filter(Boolean));
+    }
     else if (a === '--download') opt.download = true;
     else if (a === '--cache') opt.cache = next();
     else if (a === '--delay') opt.delay = Number(next());
@@ -341,12 +348,34 @@ function bulkFiles(wheres, ids) {
   return files;
 }
 
-// one --bulk path: a file, or a folder, read from a mirror's manifest.json or from file names like
-// matches_00000000_00124999.json.gz / bulk_4174512_4244514.json
+// a single match as tagpro.eu serves it (https://tagpro.eu/data/?match=<id>) holds no id of its own,
+// so its file has to be named <id>.json; a bulk file starts {"<id>":{"server"...
+const SINGLE_NAME = /^(\d+)\.json$/;
+const singleIds = new Map();
+function singleMatchId(file) {
+  if (!singleIds.has(file)) singleIds.set(file, readSingleId(file));
+  return singleIds.get(file);
+}
+function readSingleId(file) {
+  const m = path.basename(file).match(SINGLE_NAME);
+  if (!m) return null;
+  const fd = fs.openSync(file, 'r');
+  const head = Buffer.alloc(16);
+  const n = fs.readSync(fd, head, 0, 16, 0);
+  fs.closeSync(fd);
+  return /^\s*\{\s*"server"/.test(head.toString('utf8', 0, n)) ? Number(m[1]) : null;
+}
+
+// one --bulk path: a file, or a folder (and its folders), read from a mirror's manifest.json or
+// from file names: bulk files like matches_00000000_00124999.json.gz / bulk_4174512_4244514.json,
+// and single matches named <id>.json
 function bulkFilesIn(where, ids) {
   const covers = (f) => ids === null || ids.some((i) => f.first <= i && i <= f.last);
   if (!fs.existsSync(where)) die(`no bulk file or folder at ${where}`);
-  if (fs.statSync(where).isFile()) return [where];
+  if (fs.statSync(where).isFile()) {
+    const id = singleMatchId(where);
+    return id === null || covers({ first: id, last: id }) ? [where] : [];
+  }
   const manifest = path.join(where, 'manifest.json');
   let files;
   if (fs.existsSync(manifest)) {
@@ -360,6 +389,10 @@ function bulkFilesIn(where, ids) {
         if (e.isDirectory()) walk(p);
         const m = e.name.match(/_(\d+)_(\d+)\.json(\.gz)?$/);
         if (m) files.push({ file: p, first: Number(m[1]), last: Number(m[2]) });
+        else if (e.isFile() && SINGLE_NAME.test(e.name)) {
+          const id = Number(e.name.match(SINGLE_NAME)[1]);
+          files.push({ file: p, first: id, last: id });
+        }
       }
     };
     walk(where);
@@ -424,6 +457,15 @@ async function mapsFile(opt) {
   return file;
 }
 
+// the matches in one match file: a single match (one) or a bulk file (scanned)
+async function* scanMatchFile(file, wanted, maxId) {
+  const id = singleMatchId(file);
+  if (id === null) { yield* scanBulk(file, wanted, maxId); return; }
+  const text = fs.readFileSync(file, 'utf8');
+  bulkBytes.read += Buffer.byteLength(text);
+  if (wanted === null || wanted.has(id)) yield [id, text];
+}
+
 async function* fromBulk(opt, ids) {
   if (opt.all) {                                   // every match in the bulk file(s)
     const files = bulkFiles(opt.bulk, null);
@@ -431,9 +473,11 @@ async function* fromBulk(opt, ids) {
     // a folder can hold files that overlap (a mirror's pieces and bigger copies): each match only once
     const seen = files.length > 1 ? new Set() : null;
     bulkBytes.total = files.reduce((sum, file) => sum + fs.statSync(file).size, 0);
+    const singles = files.filter((file) => singleMatchId(file) !== null).length;
+    if (singles) console.error(`${singles} single match file(s), ${files.length - singles} bulk file(s)`);
     for (const file of files) {
-      console.error(`reading ${file}`);
-      for await (const [id, text] of scanBulk(file, null, Infinity)) {
+      if (singleMatchId(file) === null) console.error(`reading ${file}`);
+      for await (const [id, text] of scanMatchFile(file, null, Infinity)) {
         if (seen) { if (seen.has(id)) continue; seen.add(id); }
         yield [id, text];
       }
@@ -446,8 +490,8 @@ async function* fromBulk(opt, ids) {
   try {
     for (const file of files) {
       if (!want.size) break;
-      console.error(`reading ${file}`);
-      for await (const [id, text] of scanBulk(file, want, maxId)) {
+      if (singleMatchId(file) === null) console.error(`reading ${file}`);
+      for await (const [id, text] of scanMatchFile(file, want, maxId)) {
         want.delete(id);
         yield [id, text];
         if (!want.size) break;

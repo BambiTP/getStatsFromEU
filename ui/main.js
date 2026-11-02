@@ -23,13 +23,18 @@ app.on('window-all-closed', () => {
   app.quit();
 });
 
-// kind: 'open' (an existing file), 'open-many' (one or more; gives a list) or 'save' (a file to write).
+// kind: 'open' (an existing file), 'open-many' (one or more; gives a list), 'folders' (one or more
+// folders; gives a list) or 'save' (a file to write).
 // Only the path is passed around, so the size of the file doesn't matter here.
 ipcMain.handle('choose-file', async (event, kind, title, currentPath, extensions) => {
   const filters = [{ name: extensions.join(' / ').toUpperCase(), extensions }, { name: 'All files', extensions: ['*'] }];
   if (kind === 'save') {
     const result = await dialog.showSaveDialog(mainWindow, { title, defaultPath: currentPath, filters });
     return result.canceled ? null : result.filePath;
+  }
+  if (kind === 'folders') {
+    const result = await dialog.showOpenDialog(mainWindow, { title, defaultPath: currentPath || undefined, properties: ['openDirectory', 'multiSelections'] });
+    return result.canceled ? null : result.filePaths;
   }
   const many = kind === 'open-many';
   const result = await dialog.showOpenDialog(mainWindow, { title, defaultPath: currentPath || undefined, filters, properties: many ? ['openFile', 'multiSelections'] : ['openFile'] });
@@ -39,6 +44,7 @@ ipcMain.handle('choose-file', async (event, kind, title, currentPath, extensions
 
 ipcMain.handle('open-file', (event, filePath) => shell.openPath(filePath));
 ipcMain.handle('download-maps', (event, filePath) => core.downloadMaps(filePath));
+ipcMain.handle('scan-source', (event, where) => core.scanSource(where));
 
 // every run's log is kept as a text file in the logs folder (the newest 50)
 const logsFolder = () => path.join(app.getPath('userData'), 'logs');

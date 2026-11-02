@@ -13,20 +13,32 @@
   <fieldset id="source-section">
     <legend>1. Where the matches come from</legend>
 
-    <label><input type="radio" name="match-source" value="bulk" checked> Bulk (many matches in one file)</label>
-    <div id="bulk-options" class="indented">
-      <label><input type="radio" name="bulk-source" value="file" checked> From a bulk file on this computer</label>
-      <div id="bulk-file-options" class="indented">
-        <label for="bulk-file-path">Bulk files (.json or .json.gz from tagpro.eu), one per line</label>
-        <div class="path-row">
-          <textarea id="bulk-file-path" rows="2" placeholder="No file chosen"></textarea>
-          <button id="choose-bulk-file-button" type="button">Add files…</button>
+    <label><input type="radio" name="match-source" value="files" checked> Match files on this computer</label>
+    <div id="file-options" class="indented">
+      <div id="drop-zone">
+        <p>Drop match files or folders here</p>
+        <div class="button-row">
+          <button id="add-files-button" type="button">Add files…</button>
+          <button id="add-folders-button" type="button">Add folders…</button>
         </div>
-        <p class="hint">A match that is in more than one of the files is only counted once.</p>
       </div>
-      <label><input type="radio" name="bulk-source" value="download"> Download from tagpro.eu</label>
-      <p id="bulk-download-hint" class="hint indented">Downloads the matches in big pieces (fast) and keeps them in the app's "cache" folder for next time.</p>
+      <p class="hint">A match file is a tagpro.eu bulk file (.json or .json.gz) or one match named after its id,
+        like 4078724.json. A folder means every match file in it and in its folders, so a folder of seasons, one
+        season or one week all work. ▸ opens a folder; ✕ leaves a folder or a match out (＋ puts it back).
+        A match in more than one place is only counted once.</p>
+      <ul id="sources-tree" class="tree"></ul>
+      <p id="sources-total" class="hint"></p>
+    </div>
 
+    <label><input type="radio" name="match-source" value="download"> Download from tagpro.eu</label>
+    <div id="download-options" class="indented">
+      <label><input type="radio" name="download-way" value="bulk" checked> In big pieces (fast)</label>
+      <p class="hint indented">Downloads the matches in big pieces and keeps them in the app's "cache" folder for next time.</p>
+      <label><input type="radio" name="download-way" value="individual"> One match at a time</label>
+      <p class="hint indented">One request every 2 seconds, so best for a few hundred matches at most. Downloaded matches are kept in the "cache" folder.</p>
+    </div>
+
+    <div id="maps-options">
       <label for="maps-file-path">Maps file (optional: if left empty it's downloaded from tagpro.eu once and kept in the "cache" folder)</label>
       <div class="path-row">
         <input id="maps-file-path" type="text" placeholder="Download automatically">
@@ -34,14 +46,11 @@
         <button id="download-maps-file-button" type="button">Download…</button>
       </div>
     </div>
-
-    <label><input type="radio" name="match-source" value="individual"> Individual matches (downloaded from tagpro.eu one at a time)</label>
-    <p id="individual-hint" class="hint indented">One request every 2 seconds, so best for a few hundred matches at most. Downloaded matches are kept in the "cache" folder.</p>
   </fieldset>
 
   <fieldset id="match-selection-section">
     <legend>2. Which matches</legend>
-    <label id="all-matches-option"><input type="radio" name="match-selection" value="all" checked> All matches in the bulk file</label>
+    <label id="all-matches-option"><input type="radio" name="match-selection" value="all" checked> All the matches in the files above</label>
     <label><input type="radio" name="match-selection" value="range"> A range of match ids</label>
     <div class="indented">
       from <input id="range-first-id" type="number" min="0"> to <input id="range-last-id" type="number" min="0">

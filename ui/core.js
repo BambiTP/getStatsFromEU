@@ -33,7 +33,9 @@ function startRun(options, onEvent) {
   else if (options.source === 'bulk-download') args.push('bulk', '--download');
   else {
     args.push('bulk');
-    for (const file of options.bulkFiles) args.push('--bulk', file);
+    // many paths (some matches x-ed out of a folder) go in a file: a command line has a length limit
+    if (options.bulkFiles.length > 20) args.push('--bulk-list', tempFile('bulk-list.txt', options.bulkFiles.join('\n')));
+    else for (const file of options.bulkFiles) args.push('--bulk', file);
   }
   if (options.source !== 'individual' && options.mapsFile) args.push('--maps', options.mapsFile);
   if (options.selection === 'all') args.push('--all');
@@ -148,6 +150,60 @@ function splitCsvLine(line) {
   return cells;
 }
 
+// what an added file or folder holds, as a tree for the list in the window, by the same rules as
+// fetch-ctf-stats.js: in a folder, single matches named <id>.json and bulk files named like
+// bulk_4174512_4244514.json(.gz); a file chosen on its own is read whatever its name.
+// Only names and the first bytes of each <id>.json are read, so a big folder is quick.
+//   folder: { kind: 'folder', path, name, matches, bulkFiles, children: [...] }   (empty folders left out)
+//   match:  { kind: 'match', path, name, id }
+//   bulk:   { kind: 'bulk', path, name, first, last }   (first/last null when the name doesn't say)
+const SINGLE_NAME = /^(\d+)\.json$/;
+const BULK_NAME = /_(\d+)_(\d+)\.json(\.gz)?$/;
+
+function isSingleMatch(file) {
+  try {
+    const fd = fs.openSync(file, 'r');
+    const head = Buffer.alloc(16);
+    const n = fs.readSync(fd, head, 0, 16, 0);
+    fs.closeSync(fd);
+    return /^\s*\{\s*"server"/.test(head.toString('utf8', 0, n));
+  } catch {
+    return false;
+  }
+}
+
+function scanFile(file, direct) {
+  const name = path.basename(file);
+  const single = name.match(SINGLE_NAME);
+  if (single && isSingleMatch(file)) return { kind: 'match', path: file, name, id: Number(single[1]) };
+  const bulk = name.match(BULK_NAME);
+  if (bulk) return { kind: 'bulk', path: file, name, first: Number(bulk[1]), last: Number(bulk[2]) };
+  return direct ? { kind: 'bulk', path: file, name, first: null, last: null } : null;
+}
+
+function scanFolder(dir) {
+  const node = { kind: 'folder', path: dir, name: path.basename(dir), matches: 0, bulkFiles: 0, children: [] };
+  const entries = fs.readdirSync(dir, { withFileTypes: true })
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  for (const e of entries) {
+    const p = path.join(dir, e.name);
+    const child = e.isDirectory() ? scanFolder(p) : e.isFile() ? scanFile(p, false) : null;
+    if (!child || (child.kind === 'folder' && !child.children.length)) continue;
+    node.children.push(child);
+    node.matches += child.kind === 'folder' ? child.matches : child.kind === 'match' ? 1 : 0;
+    node.bulkFiles += child.kind === 'folder' ? child.bulkFiles : child.kind === 'bulk' ? 1 : 0;
+  }
+  return node;
+}
+
+function scanSource(where) {
+  try {
+    return fs.statSync(where).isDirectory() ? scanFolder(where) : scanFile(where, true);
+  } catch (error) {
+    return { kind: 'folder', path: where, name: path.basename(where), matches: 0, bulkFiles: 0, children: [], error: error.message };
+  }
+}
+
 // downloads tagpro.eu's maps file (one request) to `file`; returns { maps } or { error }
 async function downloadMaps(file) {
   try {
@@ -164,4 +220,4 @@ async function downloadMaps(file) {
   }
 }
 
-module.exports = { startRun, downloadMaps };
+module.exports = { startRun, downloadMaps, scanSource };
