@@ -10,7 +10,8 @@ let currentRun = null;
 app.whenReady().then(() => {
   mainWindow = new BrowserWindow({
     width: 1000,
-    height: 900,
+    height: 680,
+    minHeight: 400,
     title: 'TagPro CTF Stats',
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   });
