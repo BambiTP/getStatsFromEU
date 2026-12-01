@@ -179,3 +179,14 @@ pre {
 .source-row.missing .source-name {
   color: #b00;
 }
+
+.tab-button.active {
+  font-weight: bold;
+  text-decoration: underline;
+}
+
+#tab-bar {
+  border-bottom: 1px solid #ccd;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+}

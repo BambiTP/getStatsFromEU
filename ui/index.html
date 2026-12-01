@@ -10,28 +10,16 @@
   <h1>TagPro CTF Stats</h1>
   <p class="hint">CTF stats for tagpro.eu matches and TagPro replays, worked out the same way as the TagPro League.</p>
 
-  <div class="button-row">
-    <button id="login-button" type="button">TagPro login…</button>
-    <span id="login-status" class="hint"></span>
+  <div class="button-row" id="tab-bar">
+    <button id="tab-matches-button" type="button" class="tab-button active">Matches</button>
+    <button id="tab-output-button" type="button" class="tab-button">Output</button>
+    <button id="tab-settings-button" type="button" class="tab-button">Settings</button>
+    <button id="tab-results-button" type="button" class="tab-button">Results</button>
   </div>
-  <fieldset id="login-panel" hidden>
-    <legend>TagPro login (optional)</legend>
-    <p>Only needed to download older replays from TagPro. Paste your <b>tagpro2</b> cookie (in your browser's
-      developer tools, under Application or Storage, then Cookies for tagpro.koalabeast.com).</p>
-    <p><b>Warning:</b> the tagpro2 cookie lets whoever has it act as you on TagPro. Never share it or post it.
-      I never receive it in any way: it stays on this computer and is only sent to tagpro.koalabeast.com.</p>
-    <p><b>Alternative:</b> you don't need it. Download the replays yourself from TagPro's replay page and add
-      them with "Choose files…".</p>
-    <div class="path-row">
-      <input id="cookie-input" type="password" placeholder="Paste the tagpro2 cookie" autocomplete="off">
-      <button id="cookie-save-button" type="button">Save</button>
-      <button id="cookie-forget-button" type="button">Forget it</button>
-      <button id="login-close-button" type="button">Close</button>
-    </div>
-  </fieldset>
 
+  <div id="tab-matches" class="tab-page">
   <fieldset id="source-section">
-    <legend>1. Where the matches come from</legend>
+    <legend>Where the matches come from</legend>
 
     <label><input type="radio" name="match-source" value="files" checked> Match files on this computer</label>
     <div id="file-options" class="indented">
@@ -46,11 +34,6 @@
       <label for="links-text">Or paste links, one per line: tagpro.eu matches (downloaded one at a time) and TagPro replays (links or uuids)</label>
       <textarea id="links-text" rows="3"></textarea>
       <p id="links-summary" class="hint"></p>
-      <label for="replay-delay-seconds">Seconds between requests to TagPro:</label>
-      <input id="replay-delay-seconds" type="number" min="2" step="1" value="5">
-      <p class="hint"><b>Warning:</b> tagpro.koalabeast.com is very strict about request rates. Ask too fast and you
-        get blocked, often for an hour or more. Keep this at 5 or more (the lowest allowed is 2). A replay needs two
-        requests. If TagPro refuses, the run stops instead of trying again.</p>
     </div>
 
     <label><input type="radio" name="match-source" value="download"> Download from tagpro.eu</label>
@@ -61,18 +44,10 @@
       <p class="hint indented">One request every 2 seconds, so best for a few hundred matches at most. Downloaded matches are kept in the "cache" folder.</p>
     </div>
 
-    <div id="maps-options">
-      <label for="maps-file-path">Maps file (optional: if left empty it's downloaded from tagpro.eu once and kept in the "cache" folder)</label>
-      <div class="path-row">
-        <input id="maps-file-path" type="text" placeholder="Download automatically">
-        <button id="choose-maps-file-button" type="button">Choose…</button>
-        <button id="download-maps-file-button" type="button">Download…</button>
-      </div>
-    </div>
   </fieldset>
 
   <fieldset id="match-selection-section">
-    <legend>2. Which matches</legend>
+    <legend>Which matches</legend>
     <label id="all-matches-option"><input type="radio" name="match-selection" value="all" checked> All the matches in the files above</label>
     <label><input type="radio" name="match-selection" value="range"> A range of match ids</label>
     <div class="indented">
@@ -111,8 +86,11 @@
     </div>
   </fieldset>
 
+  </div>
+
+  <div id="tab-output" class="tab-page" hidden>
   <fieldset id="output-section">
-    <legend>3. Output</legend>
+    <legend>Output</legend>
     <label for="output-format">Format</label>
     <select id="output-format">
       <option value="csv">CSV (opens in Excel / Google Sheets)</option>
@@ -131,7 +109,7 @@
   </fieldset>
 
   <fieldset id="names-section">
-    <legend>4. Combine names (optional)</legend>
+    <legend>Combine names (optional)</legend>
     <p class="hint">For players who used more than one name: the main name is used in the stats and the alt names are added to it.</p>
     <label><input id="combine-names-checkbox" type="checkbox" checked> Combine names when running</label>
     <table id="names-table">
@@ -152,6 +130,63 @@
     </div>
   </fieldset>
 
+  </div>
+
+  <div id="tab-settings" class="tab-page" hidden>
+  <div class="button-row">
+    <button id="login-button" type="button">TagPro login…</button>
+    <span id="login-status" class="hint"></span>
+  </div>
+  <fieldset id="login-panel" hidden>
+    <legend>TagPro login (optional)</legend>
+    <p>Only needed to download older replays from TagPro. Paste your <b>tagpro2</b> cookie (in your browser's
+      developer tools, under Application or Storage, then Cookies for tagpro.koalabeast.com).</p>
+    <p><b>Warning:</b> the tagpro2 cookie lets whoever has it act as you on TagPro. Never share it or post it.
+      I never receive it in any way: it stays on this computer and is only sent to tagpro.koalabeast.com.</p>
+    <p><b>Alternative:</b> you don't need it. Download the replays yourself from TagPro's replay page and add
+      them with "Choose files…".</p>
+    <div class="path-row">
+      <input id="cookie-input" type="password" placeholder="Paste the tagpro2 cookie" autocomplete="off">
+      <button id="cookie-save-button" type="button">Save</button>
+      <button id="cookie-forget-button" type="button">Forget it</button>
+      <button id="login-close-button" type="button">Close</button>
+    </div>
+  </fieldset>
+
+    <fieldset id="settings-section">
+      <legend>Settings</legend>
+      <label for="replay-delay-seconds">Seconds between requests to TagPro (for downloading replays):</label>
+      <input id="replay-delay-seconds" type="number" min="2" step="1" value="5">
+      <p class="hint"><b>Warning:</b> tagpro.koalabeast.com is very strict about request rates. Ask too fast and you
+        get blocked, often for an hour or more. Keep this at 5 or more (the lowest allowed is 2). A replay needs two
+        requests. If TagPro refuses, the run stops instead of trying again.</p>
+    </fieldset>
+    <fieldset id="maps-section">
+      <legend>Maps file</legend>
+    <div id="maps-options">
+      <label for="maps-file-path">Maps file (optional: if left empty it's downloaded from tagpro.eu once and kept in the "cache" folder)</label>
+      <div class="path-row">
+        <input id="maps-file-path" type="text" placeholder="Download automatically">
+        <button id="choose-maps-file-button" type="button">Choose…</button>
+        <button id="download-maps-file-button" type="button">Download…</button>
+      </div>
+    </div>
+    </fieldset>
+  </div>
+
+  <div id="tab-results" class="tab-page" hidden>
+  <div class="button-row">
+    <select id="results-choice">
+      <option value="combined">Combined stats</option>
+      <option value="perMatch">Per-match stats</option>
+    </select>
+    <button id="open-results-button" type="button" disabled>Open file</button>
+    <span id="results-summary"></span>
+  </div>
+  <div id="results-table-holder"></div>
+
+  </div>
+
   <div class="button-row">
     <button id="run-button" type="button">Run</button>
     <button id="stop-button" type="button" disabled>Stop</button>
@@ -170,16 +205,6 @@
   </div>
   <pre id="log-output" hidden></pre>
 
-  <h2>Results</h2>
-  <div class="button-row">
-    <select id="results-choice">
-      <option value="combined">Combined stats</option>
-      <option value="perMatch">Per-match stats</option>
-    </select>
-    <button id="open-results-button" type="button" disabled>Open file</button>
-    <span id="results-summary"></span>
-  </div>
-  <div id="results-table-holder"></div>
 
   <script src="app.js"></script>
 </body>

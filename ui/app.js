@@ -28,7 +28,7 @@ function updateForm() {
   const files = matchSource() === 'bulk-file';
   byId('file-options').hidden = !files;
   byId('download-options').hidden = files;
-  byId('maps-options').hidden = matchSource() === 'individual';
+  byId('maps-section').hidden = matchSource() === 'individual';
   // "all matches" only makes sense for files already here
   byId('all-matches-option').hidden = !files;
   if (!files && checkedValue('match-selection') === 'all') checkRadio('match-selection', 'range');
@@ -141,6 +141,14 @@ byId('links-text').addEventListener('input', showLinks);
 async function showLogin() {
   byId('login-status').textContent = (await window.backend.cookieStatus()) ? 'Cookie saved on this computer.' : 'No cookie (only recent replays can be downloaded).';
 }
+const TABS = ['matches', 'output', 'settings', 'results'];
+function showTab(name) {
+  for (const tab of TABS) {
+    byId('tab-' + tab).hidden = tab !== name;
+    byId('tab-' + tab + '-button').classList.toggle('active', tab === name);
+  }
+}
+for (const tab of TABS) byId('tab-' + tab + '-button').onclick = () => showTab(tab);
 byId('login-button').onclick = () => { byId('login-panel').hidden = !byId('login-panel').hidden; };
 byId('login-close-button').onclick = () => { byId('login-panel').hidden = true; };
 byId('cookie-save-button').onclick = async () => {
@@ -587,7 +595,11 @@ byId('run-button').onclick = async () => {
     filters: filtersForRun(),
   };
   const problem = problemWith(options);
-  if (problem) { byId('status-text').textContent = problem; return; }
+  if (problem) {
+    byId('status-text').textContent = problem;
+    showTab(/output|save|stats need|input files/i.test(problem) ? 'output' : 'matches');
+    return;
+  }
 
   saveSettings();
   byId('log-output').textContent = '';
@@ -691,6 +703,7 @@ function showResult(result) {
   // show whichever output this run wrote, if the chosen one wasn't written
   if (!result[byId('results-choice').value]) byId('results-choice').value = result.combined ? 'combined' : 'perMatch';
   showResultsTable();
+  if (!result.stopped && result.exitCode === 0) showTab('results');
 }
 
 function showResultsTable() {
