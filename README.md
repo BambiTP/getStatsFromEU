@@ -89,11 +89,17 @@ Then every time (from the `ui` folder):
 
 1. **Where the matches come from**: *match files on this computer*, or *download from tagpro.eu*.
    - Match files are tagpro.eu bulk files (.json or .json.gz) or single matches named after their id
-     (`4078724.json`, the way tagpro.eu serves one match). Drop files or folders on the box, or use
-     "Add files…" / "Add folders…" (several at once). A folder means every match file in it and in its
-     folders, so a folder of seasons, one season or one week all work.
-   - Everything added shows as a list: ▸ opens a folder, each row says how many matches are in it, and
-     ✕ leaves a folder or a single match out (＋ puts it back). A match in more than one place counts once.
+     (`4078724.json`, the way tagpro.eu serves one match). Click "Choose files…" and pick one or several;
+     choosing again adds to the list. ✕ removes a file from the list. A match in more than one file counts once.
+   - **TagPro replays** (`.ndjson.gz`, the recordings from TagPro's replay page) work too, and you can mix
+     them with tagpro.eu files: which is which is worked out from inside each file. You can also paste links
+     (tagpro.eu match links, replay links or replay uuids, one per line); replays are downloaded from
+     tagpro.koalabeast.com, which needs your `tagpro2` cookie for older ones ("TagPro login…" at the top).
+     The cookie lets whoever has it act as you on TagPro; it stays on your computer and is only sent to
+     tagpro.koalabeast.com. You don't need it: download replays yourself and choose the files.
+   - **TagPro is very strict about request rates.** The "seconds between requests to TagPro" setting
+     defaults to 5 (lowest allowed: 2). Too fast gets you blocked, often for an hour or more; the run stops
+     at the first refusal instead of trying again.
    - Downloading is either *in big pieces* (fast) or *one match at a time* (one request every 2 seconds,
      so best for a few hundred matches at most); both keep what they download in the "cache" folder.
    - You can choose a maps file you already have, or click "Download…" to save tagpro.eu's maps file
@@ -145,6 +151,10 @@ Then every time (from the `ui` folder):
 | `--all-modes` | keep non-CTF matches |
 | `--filter FILE` | keep only rows passing the conditions in FILE (below) |
 | `--delay MS` | wait between tagpro.eu requests (default and minimum 2000) |
+| `replay FILE...` | (instead of `bulk`/`site`) every match in TagPro replay files or folders of them; replay uuids or links are downloaded |
+| `--replays FILE` | replay uuids or links (tagpro.eu match links too), one per line, downloaded from tagpro.koalabeast.com one at a time |
+| `--replay-delay MS` | wait between requests to TagPro (default 5000, minimum 2000). **TagPro is very strict about rates**: too fast and you are blocked, often for an hour or more |
+| `--cookie-file FILE` | a file holding your `tagpro2` cookie (or set `TAGPRO2_COOKIE`); it lets whoever has it act as you, so keep it private |
 | `--threads N` | bulk mode: how many threads work out matches (default: CPU cores − 1, at most 4; `1` = no extra threads) |
 
 ### Filter files

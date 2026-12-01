@@ -6,7 +6,6 @@ const SETTINGS_KEY = 'ctf-stats-settings';
 const NAMES_KEY = 'ctf-stats-names';
 const FILTERS_KEY = 'ctf-stats-filters';
 const SOURCES_KEY = 'ctf-stats-sources';
-const LEFT_OUT_KEY = 'ctf-stats-left-out';
 
 let lastResult = null;
 
@@ -37,7 +36,7 @@ function updateForm() {
 
 // ---------------------------------------------------------------- saved settings (this computer only)
 
-const SAVED_INPUTS = ['maps-file-path', 'range-first-id', 'range-last-id', 'match-id-list',
+const SAVED_INPUTS = ['links-text', 'replay-delay-seconds', 'maps-file-path', 'range-first-id', 'range-last-id', 'match-id-list',
   'output-format', 'per-match-file-path', 'combined-file-path'];
 const SAVED_CHECKBOXES = ['write-per-match-checkbox', 'write-combined-checkbox', 'combine-names-checkbox'];
 const SAVED_RADIOS = ['match-source', 'download-way', 'match-selection'];
@@ -74,168 +73,88 @@ async function chooseFileInto(inputId, kind, title, extensions, suggestedName) {
   }
 }
 
-// ---------------------------------------------------------------- the match files and folders added
+// ---------------------------------------------------------------- the match files added
 
-// what scanSource found in each file or folder added, in the order they were added, and the paths
-// inside them that were x-ed out
+// the files added, in the order they were added: { path, name, error? } (error: moved or deleted)
 let sources = [];
-let leftOut = new Set(readSaved(LEFT_OUT_KEY, []));
-const open = new Set();      // folders shown opened (this session only)
 
-const saveSources = () => {
-  localStorage.setItem(SOURCES_KEY, JSON.stringify(sources.map((source) => source.path)));
-  localStorage.setItem(LEFT_OUT_KEY, JSON.stringify([...leftOut]));
-};
-const plural = (n, word, words = word + 's') => `${n.toLocaleString()} ${n === 1 ? word : words}`;
-// a path inside another (either kind of slash, for Windows)
-const isInside = (inner, outer) => inner.startsWith(outer + '/') || inner.startsWith(outer + '\\');
-
-// the matches and bulk files of a node that are still in, and whether anything inside is left out
-function countIn(node) {
-  if (leftOut.has(node.path)) return { matches: 0, bulkFiles: 0, ids: [] };
-  if (node.kind === 'match') return { matches: 1, bulkFiles: 0, ids: [node.id] };
-  if (node.kind === 'bulk') return { matches: 0, bulkFiles: 1, ids: [] };
-  const total = { matches: 0, bulkFiles: 0, ids: [] };
-  for (const child of node.children) {
-    const c = countIn(child);
-    total.matches += c.matches;
-    total.bulkFiles += c.bulkFiles;
-    total.ids.push(...c.ids);
-  }
-  return total;
-}
-
-function describe(node) {
-  if (node.error) return 'could not read it: ' + node.error;
-  if (node.kind === 'match') return `match ${node.id}`;
-  if (node.kind === 'bulk') return node.first === null ? 'bulk file' : `bulk file, ids ${node.first} to ${node.last}`;
-  const c = countIn(node), parts = [];
-  if (c.matches) parts.push(plural(c.matches, 'match', 'matches'));
-  if (c.bulkFiles) parts.push(plural(c.bulkFiles, 'bulk file'));
-  return parts.join(', ') || 'nothing left in';
-}
-
-// one row of the tree: ▸/▾ for a folder, the name, what's in it, ✕ (or ＋ when left out)
-function treeRow(node, top) {
-  const item = document.createElement('li');
-  const out = leftOut.has(node.path);
-  const row = document.createElement('div');
-  row.className = 'tree-row' + (out ? ' left-out' : '');
-
-  const arrow = document.createElement('button');
-  arrow.type = 'button';
-  arrow.className = 'arrow';
-  if (node.kind === 'folder' && node.children.length) {
-    arrow.textContent = open.has(node.path) ? '▾' : '▸';
-    arrow.title = open.has(node.path) ? 'Close' : 'Open';
-    arrow.onclick = () => { open.has(node.path) ? open.delete(node.path) : open.add(node.path); showSources(); };
-  } else {
-    arrow.disabled = true;
-  }
-
-  const name = document.createElement('span');
-  name.className = 'tree-name';
-  name.textContent = node.name;
-  name.title = node.path;
-  const what = document.createElement('span');
-  what.className = 'hint';
-  what.textContent = ' ' + describe(node);
-
-  const toggle = document.createElement('button');
-  toggle.type = 'button';
-  toggle.className = 'leave-out';
-  if (top) {
-    toggle.textContent = '✕';
-    toggle.title = 'Remove it from the list';
-    toggle.onclick = () => {
-      sources = sources.filter((source) => source !== node);
-      leftOut = new Set([...leftOut].filter((p) => p !== node.path && !isInside(p, node.path)));
-      saveSources();
-      showSources();
-    };
-  } else {
-    toggle.textContent = out ? '＋' : '✕';
-    toggle.title = out ? 'Put it back in' : 'Leave it out';
-    toggle.onclick = () => {
-      if (out) leftOut.delete(node.path);
-      else leftOut.add(node.path);
-      saveSources();
-      showSources();
-    };
-  }
-  row.append(arrow, name, what, toggle);
-  item.append(row);
-
-  // a folder's rows are only made when it's opened (a whole archive is tens of thousands of matches)
-  if (node.kind === 'folder' && open.has(node.path) && !out) {
-    const list = document.createElement('ul');
-    for (const child of node.children) list.append(treeRow(child, false));
-    item.append(list);
-  }
-  return item;
-}
+const saveSources = () => localStorage.setItem(SOURCES_KEY, JSON.stringify(sources.map((source) => source.path)));
 
 function showSources() {
-  const tree = byId('sources-tree');
-  tree.textContent = '';
-  for (const source of sources) tree.append(treeRow(source, true));
-
-  // each match once, wherever it is; bulk files can only be counted when the run reads them
-  const ids = new Set();
-  let singles = 0, bulkFiles = 0;
+  const list = byId('sources-list');
+  list.textContent = '';
   for (const source of sources) {
-    const c = countIn(source);
-    singles += c.matches;
-    bulkFiles += c.bulkFiles;
-    for (const id of c.ids) ids.add(id);
+    const row = document.createElement('li');
+    row.className = 'source-row' + (source.error ? ' missing' : '');
+    const name = document.createElement('span');
+    name.className = 'source-name';
+    name.textContent = source.name;
+    name.title = source.path;
+    const note = document.createElement('span');
+    note.className = 'hint';
+    note.textContent = ' ' + (source.error || source.kind || '');
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'remove';
+    remove.textContent = '✕';
+    remove.title = 'Remove it from the list';
+    remove.onclick = () => {
+      sources = sources.filter((other) => other !== source);
+      saveSources();
+      showSources();
+    };
+    row.append(name, note, remove);
+    list.append(row);
   }
-  const parts = [];
-  if (singles) parts.push(plural(ids.size, 'match', 'matches') + (singles > ids.size ? ` (${plural(singles - ids.size, 'copy', 'copies')} counted once)` : ''));
-  if (bulkFiles) parts.push(plural(bulkFiles, 'bulk file'));
-  byId('sources-total').textContent = parts.length ? 'In all: ' + parts.join(' and ') + '.' : '';
+  const good = sources.filter((source) => !source.error).length;
+  byId('sources-total').textContent = sources.length ? `${good.toLocaleString()} ${good === 1 ? 'file' : 'files'} will be read.` : '';
 }
 
-// the paths for the run: a folder with nothing left out goes as itself, otherwise what's still in it
-function pathsIn(node) {
-  if (leftOut.has(node.path)) return [];
-  if (node.kind !== 'folder' || ![...leftOut].some((p) => isInside(p, node.path))) return [node.path];
-  return node.children.flatMap(pathsIn);
-}
-const sourcePaths = () => sources.flatMap(pathsIn);
+// the paths for the run (files that are missing are left out)
+const sourcePaths = () => sources.filter((source) => !source.error).map((source) => source.path);
 
-// adds files or folders (paths) to the list, skipping ones already in it
+// adds files (paths) to the list, skipping ones already in it
 async function addSources(paths) {
   const fresh = paths.filter((where) => where && !sources.some((source) => source.path === where));
-  if (!fresh.length) return;
-  byId('status-text').textContent = `Looking through ${fresh.length === 1 ? fresh[0] : fresh.length + ' files and folders'}…`;
-  for (const where of fresh) sources.push(await window.backend.scanSource(where));
+  for (const where of fresh) sources.push(await window.backend.fileInfo(where));
   saveSources();
   showSources();
-  byId('status-text').textContent = '';
 }
 
 const lastSourcePath = () => (sources.length ? sources[sources.length - 1].path : '');
 const asList = (chosen) => (Array.isArray(chosen) ? chosen : chosen ? [chosen] : []);
 
+// what the pasted links are
+async function showLinks() {
+  const text = byId('links-text').value;
+  if (!text.trim()) { byId('links-summary').textContent = ''; return; }
+  const s = await window.backend.sortLinks(text);
+  const parts = [];
+  if (s.eu) parts.push(plural(s.eu, 'tagpro.eu match', 'tagpro.eu matches'));
+  if (s.replays) parts.push(plural(s.replays, 'TagPro replay'));
+  if (s.unknown.length) parts.push(plural(s.unknown.length, 'line') + ' not recognised (left out)');
+  byId('links-summary').textContent = parts.join(', ') + '.';
+}
+byId('links-text').addEventListener('input', showLinks);
+
+// the TagPro login panel: the cookie goes to the main process and is never shown or sent back here
+async function showLogin() {
+  byId('login-status').textContent = (await window.backend.cookieStatus()) ? 'Cookie saved on this computer.' : 'No cookie (only recent replays can be downloaded).';
+}
+byId('login-button').onclick = () => { byId('login-panel').hidden = !byId('login-panel').hidden; };
+byId('login-close-button').onclick = () => { byId('login-panel').hidden = true; };
+byId('cookie-save-button').onclick = async () => {
+  if (await window.backend.saveCookie(byId('cookie-input').value)) byId('cookie-input').value = '';
+  showLogin();
+};
+byId('cookie-forget-button').onclick = async () => { await window.backend.forgetCookie(); byId('cookie-input').value = ''; showLogin(); };
+
 byId('add-files-button').onclick = async () =>
   addSources(asList(await window.backend.chooseFile('open-many', 'Choose match files', lastSourcePath(), ['json', 'gz'])));
-byId('add-folders-button').onclick = async () =>
-  addSources(asList(await window.backend.chooseFile('folders', 'Choose folders of match files', lastSourcePath(), [])));
 
-// dropping files or folders on the box adds them; anywhere else in the window a drop does nothing
-// (otherwise the window would open the file and leave the app)
-const dropZone = byId('drop-zone');
+// a file dropped anywhere else in the window would be opened by the window itself and leave the app
 window.addEventListener('dragover', (event) => event.preventDefault());
 window.addEventListener('drop', (event) => event.preventDefault());
-dropZone.addEventListener('dragover', (event) => { event.preventDefault(); dropZone.classList.add('dragging'); });
-dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragging'));
-dropZone.addEventListener('drop', (event) => {
-  event.preventDefault();
-  dropZone.classList.remove('dragging');
-  checkRadio('match-source', 'files');
-  updateForm();
-  addSources([...event.dataTransfer.files].map((file) => window.backend.pathOf(file)));
-});
 
 byId('choose-maps-file-button').onclick = () => chooseFileInto('maps-file-path', 'open', 'Choose the maps file', ['json']);
 
@@ -634,9 +553,13 @@ function addToLog(text) {
 }
 
 function problemWith(options) {
-  if (options.source === 'bulk-file' && !options.bulkFiles.length) return 'Add some match files or folders first (or put some back in).';
-  if (options.selection === 'range' && (options.rangeFirst === '' || options.rangeLast === '')) return 'Fill in both ends of the range.';
-  if (options.selection === 'list' && !options.idList.trim()) return 'Type or paste some match ids.';
+  const links = byId('links-summary').textContent;
+  if (options.source === 'bulk-file' && !options.bulkFiles.length && !options.links.trim()) return 'Choose some files or paste some links first.';
+  if (options.bulkFiles.length && /tagpro\.eu match/.test(links)) return 'Use either chosen files or pasted tagpro.eu links, not both (pasted replay links work with files).';
+  if (options.source === 'bulk-file' && !options.bulkFiles.length && !/match|replay/.test(links)) return 'None of the pasted lines were recognised.';
+  const filesRun = options.source !== 'bulk-file' || options.bulkFiles.length;
+  if (filesRun && options.selection === 'range' && (options.rangeFirst === '' || options.rangeLast === '')) return 'Fill in both ends of the range.';
+  if (filesRun && options.selection === 'list' && !options.idList.trim()) return 'Type or paste some match ids.';
   if (!byId('write-per-match-checkbox').checked && !byId('write-combined-checkbox').checked) return 'Tick at least one output.';
   if (byId('write-per-match-checkbox').checked && !options.perMatchFile) return 'Choose where to save the per-match stats.';
   if (byId('write-combined-checkbox').checked && !options.combinedFile) return 'Choose where to save the combined stats.';
@@ -651,6 +574,8 @@ byId('run-button').onclick = async () => {
   const options = {
     source: matchSource(),
     bulkFiles: sourcePaths(),
+    links: byId('links-text').value,
+    replayDelaySeconds: Number(byId('replay-delay-seconds').value) || 5,
     mapsFile: byId('maps-file-path').value.trim(),
     selection: checkedValue('match-selection'),
     rangeFirst: byId('range-first-id').value,
@@ -819,10 +744,12 @@ loadSettings();
   else if (old['match-source'] === 'bulk' && old['bulk-source'] === 'download') { checkRadio('match-source', 'download'); checkRadio('download-way', 'bulk'); }
 }
 updateForm();
-// the files and folders added last time, looked through again (they may have changed); an older
-// version kept them as lines of text
+// the files added last time, checked again (they may have moved); an older version kept them as lines
+// of text, and folders saved by it are shown with a warning so they can be removed
 addSources(readSaved(SOURCES_KEY, null) || String(readSaved(SETTINGS_KEY, {})['bulk-file-path'] || '')
   .split('\n').map((line) => line.trim()).filter((line) => line !== ''));
+showLinks();
+showLogin();
 showNames();
 saveFilters();
 showFilters();

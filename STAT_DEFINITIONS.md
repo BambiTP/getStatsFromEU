@@ -173,6 +173,18 @@ what its numbers show: it calls a handoff "a teammate grab within 2 s of a < 3 s
 TagproStats extras
 - Kept flags = grabs − drops − caps. Cap difference. Hold and prevent for and against. Win = 1, loss = 0, tie = 2.
 
+## Replays
+
+Stats from a TagPro replay recording are worked out the same way, with events rebuilt from each
+player's counters in the recording. Checked against 40 ranked games that exist both ways: every
+column matches except a few that differ slightly. What differs for replays:
+
+- **button, block, support**: not in a recording, so 0.
+- **prevent**: a recording counts it in whole seconds, so it can be off by about a second per stretch.
+- **hold**: within about 0.05 s of tagpro.eu's.
+- **match_id** is the replay's uuid, and the `uuid` column holds it (tagpro.eu rows leave it blank when
+  the match has none).
+
 ## Other sources' numbers (not used)
 
 - Long hold: NALTP 8 s, TagproStats 10 s, TagPro Reference over 10 s, RankedStatsCollector 20 s or more.

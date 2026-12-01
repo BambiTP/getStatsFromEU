@@ -150,39 +150,13 @@ pre {
   display: none !important;
 }
 
-#drop-zone {
-  border: 2px dashed #bbc;
-  border-radius: 6px;
-  padding: 12px;
-  margin-top: 8px;
-  text-align: center;
-}
-
-#drop-zone p {
-  margin: 0 0 8px;
-}
-
-#drop-zone .button-row {
-  justify-content: center;
-}
-
-#drop-zone.dragging {
-  border-color: #36c;
-  background: #eef3ff;
-}
-
-ul.tree,
-ul.tree ul {
+#sources-list {
   list-style: none;
-  margin: 0;
-  padding-left: 0;
+  margin: 8px 0 0;
+  padding: 0;
 }
 
-ul.tree ul {
-  padding-left: 22px;
-}
-
-.tree-row {
+.source-row {
   display: flex;
   align-items: baseline;
   gap: 6px;
@@ -190,25 +164,18 @@ ul.tree ul {
   border-bottom: 1px solid #eef0f3;
 }
 
-.tree-row .hint {
+.source-row .hint {
   flex: 1;
   margin: 0;
 }
 
-.tree-row button.arrow,
-.tree-row button.leave-out {
+.source-row button.remove {
   border: none;
   background: none;
   padding: 0 4px;
   cursor: pointer;
-  min-width: 1.6em;
 }
 
-.tree-row button.arrow:disabled {
-  visibility: hidden;
-}
-
-.tree-row.left-out .tree-name {
-  text-decoration: line-through;
-  color: #999;
+.source-row.missing .source-name {
+  color: #b00;
 }

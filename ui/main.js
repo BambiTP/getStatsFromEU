@@ -23,18 +23,13 @@ app.on('window-all-closed', () => {
   app.quit();
 });
 
-// kind: 'open' (an existing file), 'open-many' (one or more; gives a list), 'folders' (one or more
-// folders; gives a list) or 'save' (a file to write).
+// kind: 'open' (an existing file), 'open-many' (one or more files; gives a list) or 'save' (a file to write).
 // Only the path is passed around, so the size of the file doesn't matter here.
 ipcMain.handle('choose-file', async (event, kind, title, currentPath, extensions) => {
   const filters = [{ name: extensions.join(' / ').toUpperCase(), extensions }, { name: 'All files', extensions: ['*'] }];
   if (kind === 'save') {
     const result = await dialog.showSaveDialog(mainWindow, { title, defaultPath: currentPath, filters });
     return result.canceled ? null : result.filePath;
-  }
-  if (kind === 'folders') {
-    const result = await dialog.showOpenDialog(mainWindow, { title, defaultPath: currentPath || undefined, properties: ['openDirectory', 'multiSelections'] });
-    return result.canceled ? null : result.filePaths;
   }
   const many = kind === 'open-many';
   const result = await dialog.showOpenDialog(mainWindow, { title, defaultPath: currentPath || undefined, filters, properties: many ? ['openFile', 'multiSelections'] : ['openFile'] });
@@ -44,7 +39,8 @@ ipcMain.handle('choose-file', async (event, kind, title, currentPath, extensions
 
 ipcMain.handle('open-file', (event, filePath) => shell.openPath(filePath));
 ipcMain.handle('download-maps', (event, filePath) => core.downloadMaps(filePath));
-ipcMain.handle('scan-source', (event, where) => core.scanSource(where));
+ipcMain.handle('sort-links', (event, text) => { const s = core.sortLinks(text); return { eu: s.eu.length, replays: s.replays.length, unknown: s.unknown }; });
+ipcMain.handle('file-info', (event, where) => core.fileInfo(where));
 
 // every run's log is kept as a text file in the logs folder (the newest 50)
 const logsFolder = () => path.join(app.getPath('userData'), 'logs');
@@ -61,8 +57,23 @@ function saveRunLog(command, text) {
   }
 }
 
+// the tagpro2 cookie: kept in a private file on this computer, only passed to the script through its
+// environment, and never given back to the page (it only learns whether there is one)
+const cookieFile = () => path.join(app.getPath('userData'), 'tagpro2-cookie');
+const readCookie = () => { try { return fs.readFileSync(cookieFile(), 'utf8').trim(); } catch { return ''; } };
+ipcMain.handle('cookie-status', () => !!readCookie());
+ipcMain.handle('cookie-save', (event, value) => {
+  const text = String(value || '').trim();
+  if (!text) return false;
+  fs.mkdirSync(path.dirname(cookieFile()), { recursive: true });
+  fs.writeFileSync(cookieFile(), text, { mode: 0o600 });
+  return true;
+});
+ipcMain.handle('cookie-forget', () => { fs.rmSync(cookieFile(), { force: true }); return true; });
+
 ipcMain.handle('start-run', (event, options) => {
   if (currentRun) return { error: 'A run is already going.' };
+  options = { ...options, cookie: readCookie() };
   let logText = '';
   currentRun = core.startRun(options, (type, data) => {
     if (type === 'log') logText += data.text;

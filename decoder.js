@@ -277,6 +277,8 @@ function decodeMapCached(tiles, width) {
 }
 
 function processSingleMatch(matchData, mapsData, options) {
+    // a match already decoded (read from a TagPro replay by replay-reader.js)
+    if (matchData.replay) return matchData;
     const result = {};
     if (matchData.id) result.id = matchData.id;
 

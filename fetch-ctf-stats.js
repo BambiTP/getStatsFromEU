@@ -30,6 +30,12 @@
 //   --download        bulk mode: fetch the id range from tagpro.eu's bulk endpoint into --cache first
 //   --cache DIR       where downloads are kept and reused               default ./cache
 //   --delay MS        wait between tagpro.eu requests                    default 2000 (the minimum)
+//   --replays FILE    replay uuids or links (one per line; tagpro.eu match links work too): downloaded from
+//                     tagpro.koalabeast.com into --cache one at a time (needs your tagpro2 cookie for old
+//                     replays: the TAGPRO2_COOKIE environment variable or --cookie-file)
+//   --replay-delay MS wait between requests to TagPro                    default 5000, at least 2000.
+//                     TagPro is VERY strict about request rates: too fast and you are blocked for an hour or more
+//   --cookie-file F   a file holding your tagpro2 cookie (kept private: it lets someone act as you)
 //   --threads N       bulk mode: work out matches on N threads           default CPU cores - 1, at most 4
 //
 // Timeline stats follow the TagPro League's own rules (STAT_DEFINITIONS.md section 4); thresholds below.
@@ -53,6 +59,8 @@ const zlib = require('zlib');
 const { pipeline } = require('stream/promises');
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const decoder = require('./decoder.js');
+const replays = require('./replay-reader.js');
+const replayDownload = require('./replay-download.js');
 
 const FPS = 60;
 // timeline thresholds, fitted to the league's own numbers (tagproleague.com, MLTP S38-S39)
@@ -93,6 +101,7 @@ const MIRROR = path.join(os.homedir(), 'tagpro.eu');
 function parseArgs(argv) {
   const opt = { mode: argv[0], specs: [], out: 'ctf_stats.csv', totals: null, allModes: false, aliases: null, matches: true,
     maps: path.join(MIRROR, 'maps.json'), bulk: [], idsFiles: [], download: false, cache: 'cache', delay: 2000,
+    replayRefs: [], replayDelay: replayDownload.DEFAULT_DELAY_MS, cookieFile: null,
     // past about 4 threads the reading and writing thread is the limit, and each thread holds the maps
     threads: Math.max(1, Math.min(4, (os.availableParallelism ? os.availableParallelism() : os.cpus().length) - 1)) };
   for (let i = 1; i < argv.length; i++) {
@@ -121,17 +130,42 @@ function parseArgs(argv) {
     else if (a === '--download') opt.download = true;
     else if (a === '--cache') opt.cache = next();
     else if (a === '--delay') opt.delay = Number(next());
+    else if (a === '--replay-delay') opt.replayDelay = Number(next());
+    else if (a === '--cookie-file') opt.cookieFile = next();
+    else if (a === '--replays') {
+      const file = next();
+      if (!fs.existsSync(file)) die(`no replays file at ${file}`);
+      for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+        const what = replayDownload.classifyLine(line);
+        if (!what) { if (line.trim()) console.error(`  not a replay or match link, left out: ${line.trim().slice(0, 80)}`); continue; }
+        if (what.kind === 'replay') opt.replayRefs.push(what);
+        else opt.specs.push(String(what.id));
+      }
+    }
     else if (a === '--threads') opt.threads = Math.max(1, Math.floor(Number(next())) || 1);
     else if (a.startsWith('--')) die(`unknown option ${a}`);
     else opt.specs.push(a);
   }
-  if (!['bulk', 'site'].includes(opt.mode)) die('first argument must be "bulk" or "site"');
+  // replay: node fetch-ctf-stats.js replay <file> [<file> ...] - every match in the replay files given
+  if (opt.mode === 'replay') {
+    opt.mode = 'bulk';
+    opt.all = true;
+    for (const spec of opt.specs.splice(0)) {
+      const what = fs.existsSync(spec) ? null : replayDownload.classifyLine(spec);
+      if (what && what.kind === 'replay') opt.replayRefs.push(what);
+      else opt.bulk.push(spec);       // a file or folder (or something that isn't there: reported when it's read)
+    }
+    if (!opt.bulk.length && !opt.replayRefs.length) die('replay needs replay files (or folders of them), or replay uuids or links to download');
+    opt.noFiles = !opt.bulk.length;
+  }
+  if (!['bulk', 'site'].includes(opt.mode)) die('first argument must be "bulk", "site" or "replay"');
   if (opt.all && opt.mode !== 'bulk') die('--all only works in bulk mode');
   if (opt.all && opt.download) die('--all reads bulk files you already have; with --download give the ids or a range instead');
   // tagpro.eu is someone else's free server: never ask faster than one request every 2 seconds
   if (!Number.isFinite(opt.delay) || opt.delay < 2000) die('--delay must be a number of milliseconds, at least 2000');
   if (!opt.matches && !opt.totals) die('--no-matches needs --totals, or there is nothing to write');
-  if (!opt.bulk.length) opt.bulk.push(MIRROR);
+  if (!opt.bulk.length && !opt.noFiles && !(opt.replayRefs.length && !opt.specs.length)) opt.bulk.push(MIRROR);
+  if (!Number.isFinite(opt.replayDelay) || opt.replayDelay < replayDownload.MIN_DELAY_MS) die(`--replay-delay must be a number of milliseconds, at least ${replayDownload.MIN_DELAY_MS}`);
   // an output file is emptied when the run starts: it mustn't be one of the inputs, or the other output
   // (Windows and macOS file names usually ignore case)
   const key = (f) => (process.platform === 'linux' ? path.resolve(f) : path.resolve(f).toLowerCase());
@@ -370,9 +404,10 @@ function readSingleId(file) {
 // from file names: bulk files like matches_00000000_00124999.json.gz / bulk_4174512_4244514.json,
 // and single matches named <id>.json
 function bulkFilesIn(where, ids) {
-  const covers = (f) => ids === null || ids.some((i) => f.first <= i && i <= f.last);
+  const covers = (f) => ids === null || f.replay || ids.some((i) => f.first <= i && i <= f.last);
   if (!fs.existsSync(where)) die(`no bulk file or folder at ${where}`);
   if (fs.statSync(where).isFile()) {
+    if (isReplay(where)) return [where];       // a replay is always wanted: it has no tagpro.eu id to match
     const id = singleMatchId(where);
     return id === null || covers({ first: id, last: id }) ? [where] : [];
   }
@@ -389,6 +424,7 @@ function bulkFilesIn(where, ids) {
         if (e.isDirectory()) walk(p);
         const m = e.name.match(/_(\d+)_(\d+)\.json(\.gz)?$/);
         if (m) files.push({ file: p, first: Number(m[1]), last: Number(m[2]) });
+        else if ((e.isFile() || e.isSymbolicLink()) && /\.ndjson(\.gz)?$/.test(e.name)) files.push({ file: p, first: -1, last: -1, replay: true });
         else if (e.isFile() && SINGLE_NAME.test(e.name)) {
           const id = Number(e.name.match(SINGLE_NAME)[1]);
           files.push({ file: p, first: id, last: id });
@@ -457,8 +493,22 @@ async function mapsFile(opt) {
   return file;
 }
 
-// the matches in one match file: a single match (one) or a bulk file (scanned)
+// is this file a TagPro replay recording? (by what's inside, not its name)
+const replayFiles = new Map();
+function isReplay(file) {
+  if (!replayFiles.has(file)) replayFiles.set(file, replays.looksLikeReplay(replays.peek(file)));
+  return replayFiles.get(file);
+}
+
+// the matches in one match file: a replay (one), a single match (one) or a bulk file (scanned)
 async function* scanMatchFile(file, wanted, maxId) {
+  if (isReplay(file)) {
+    const result = replays.readReplay(file);
+    bulkBytes.read += fs.statSync(file).size;
+    if (result.error) { console.error(`  ${path.basename(file)}: could not read (${result.error})`); return; }
+    yield [result.id, JSON.stringify(result.match)];
+    return;
+  }
   const id = singleMatchId(file);
   if (id === null) { yield* scanBulk(file, wanted, maxId); return; }
   const text = fs.readFileSync(file, 'utf8');
@@ -473,10 +523,12 @@ async function* fromBulk(opt, ids) {
     // a folder can hold files that overlap (a mirror's pieces and bigger copies): each match only once
     const seen = files.length > 1 ? new Set() : null;
     bulkBytes.total = files.reduce((sum, file) => sum + fs.statSync(file).size, 0);
-    const singles = files.filter((file) => singleMatchId(file) !== null).length;
-    if (singles) console.error(`${singles} single match file(s), ${files.length - singles} bulk file(s)`);
+    const replayCount = files.filter(isReplay).length;
+    if (replayCount) console.error(`${replayCount} replay(s)`);
+    const singles = files.filter((file) => !isReplay(file) && singleMatchId(file) !== null).length;
+    if (singles) console.error(`${singles} single match file(s), ${files.length - singles - replayCount} bulk file(s)`);
     for (const file of files) {
-      if (singleMatchId(file) === null) console.error(`reading ${file}`);
+      if (!isReplay(file) && singleMatchId(file) === null) console.error(`reading ${file}`);
       for await (const [id, text] of scanMatchFile(file, null, Infinity)) {
         if (seen) { if (seen.has(id)) continue; seen.add(id); }
         yield [id, text];
@@ -486,9 +538,12 @@ async function* fromBulk(opt, ids) {
   }
   const { files, fresh } = opt.download ? await downloadBulk(ids, opt.cache) : { files: bulkFiles(opt.bulk, ids), fresh: [] };
   if (!files.length) die(`no bulk file in ${opt.bulk.join(', ')} covers those ids (try --download)`);
+  if (!ids.length) { for (const file of files) yield* scanMatchFile(file, null, Infinity); return; }   // replays only
   const want = new Set(ids), maxId = ids[ids.length - 1];
   try {
-    for (const file of files) {
+    // replays have no tagpro.eu id, so the ids don't pick among them: every replay chosen is read
+    for (const file of files.filter(isReplay)) yield* scanMatchFile(file, null, Infinity);
+    for (const file of files.filter((f) => !isReplay(f))) {
       if (!want.size) break;
       if (singleMatchId(file) === null) console.error(`reading ${file}`);
       for await (const [id, text] of scanMatchFile(file, want, maxId)) {
@@ -500,7 +555,25 @@ async function* fromBulk(opt, ids) {
   } finally {
     for (const file of fresh) fs.rmSync(file, { force: true });
   }
-  if (want.size) console.error(`${want.size} of the ids were not in the bulk files (no such match, or not mirrored)`);
+  if (want.size && files.some((f) => !isReplay(f))) console.error(`${want.size} of the ids were not in the bulk files (no such match, or not mirrored)`);
+}
+
+// ---------------------------------------------------------------- replays downloaded from TagPro
+
+async function* fromNothing() {}
+async function* chain(...sources) { for (const s of sources) yield* s; }
+
+// the replays to download (see replay-download.js), read as they arrive
+async function* fromReplayDownloads(opt) {
+  let cookie = process.env.TAGPRO2_COOKIE || '';
+  if (!cookie && opt.cookieFile) {
+    if (!fs.existsSync(opt.cookieFile)) die(`no cookie file at ${opt.cookieFile}`);
+    cookie = fs.readFileSync(opt.cookieFile, 'utf8');
+  }
+  if (!cookie.trim()) console.error('no tagpro2 cookie: only recent replays can be downloaded');
+  for await (const { file } of replayDownload.downloadReplays(opt.replayRefs, { cache: opt.cache, cookie, delayMs: opt.replayDelay })) {
+    yield* scanMatchFile(file, null, Infinity);
+  }
 }
 
 // ---------------------------------------------------------------- one match at a time
@@ -778,7 +851,7 @@ function matchStats(id, raw, maps, allModes) {
     const minutes = (s.teamTime[1] + s.teamTime[2]) / FPS / 60;
     const capsFor = team ? teamScore[team] : 0, capsAgainst = team ? teamScore[3 - team] : 0;
     return {
-      match_id: id, date: m.date ? new Date(m.date * 1000).toISOString().slice(0, 10) : '',
+      match_id: id, uuid: m.replay ? m.id : (m.uuid || ''), date: m.date ? new Date(m.date * 1000).toISOString().slice(0, 10) : '',
       map: m.map?.name ?? '', map_author: m.map?.author ?? '', mode, official: m.official ? 1 : 0, group: m.group ? 1 : 0,
       server: (m.server || '').replace(/^tagpro-/, '').replace(/\.koalabeast\.com$/, ''), time_limit: m.timeLimit ?? '',
       game_minutes: round(duration / FPS / 60), finished: m.finished ? 1 : 0, players_in_game: playersInGame,
@@ -1138,9 +1211,10 @@ async function main() {
   const opt = parseArgs(process.argv.slice(2));
   delayMs = opt.delay;
   const ids = parseIds(opt.specs);
-  if (!ids.length && !opt.all) die('no match ids given (or --all for every match in the bulk file)');
-  if (opt.all) console.error(`every match in ${opt.bulk.join(', ')}`);
-  else console.error(`${ids.length} match id(s), ${ids[0]} to ${ids[ids.length - 1]}, from ${opt.mode === 'site' ? 'tagpro.eu one at a time' : 'bulk files'}`);
+  if (!ids.length && !opt.all && !opt.replayRefs.length) die('no match ids given (or --all for every match in the bulk file)');
+  if (opt.all && opt.bulk.length) console.error(`every match in ${opt.bulk.join(', ')}`);
+  if (opt.replayRefs.length) console.error(`${opt.replayRefs.length} replay(s) to download from TagPro, one every ${opt.replayDelay / 1000} s. ${replayDownload.RATE_WARNING}`);
+  else if (ids.length) console.error(`${ids.length} match id(s), ${ids[0]} to ${ids[ids.length - 1]}, from ${opt.mode === 'site' ? 'tagpro.eu one at a time' : 'bulk files'}`);
 
   const aliases = opt.aliases ? loadAliases(opt.aliases) : null;
   if (aliases) console.error(`aliases: ${aliases.size} names for ${new Set(aliases.values()).size} players`);
@@ -1152,7 +1226,8 @@ async function main() {
   // a filter on the mode means every mode has to be worked out, so the filter can choose
   const allModes = opt.allModes || !!(opt.filter && opt.filter.flat().some((c) => c.column === 'mode'));
   if (opt.filter) console.error(`filter: ${opt.filter.map((g) => g.map((c) => `${c.column} ${c.op} ${c.value}`).join(' and ')).join(' / or / ')}`);
-  const source = opt.mode === 'site' ? fromSite(opt, ids) : fromBulk(opt, ids);
+  const files = opt.mode === 'site' ? fromSite(opt, ids) : (opt.bulk.length ? fromBulk(opt, ids) : fromNothing());
+  const source = opt.replayRefs.length ? chain(files, fromReplayDownloads(opt)) : files;
   // CTF_PROGRESS=1 (set by the app): a "@progress seen total bytesRead bytesTotal" line at most every
   // 200 ms; total is 0 with --all, where the bulk bytes read show how far along it is
   const progress = process.env.CTF_PROGRESS ? (() => {
@@ -1177,7 +1252,9 @@ async function main() {
   };
   // bulk: the matches are worked out on threads while this thread reads the file; results are taken in
   // match order. Site mode waits between downloads anyway, so it works on this thread.
-  const mapsPath = opt.mode === 'bulk' ? await mapsFile(opt) : null;
+  // replays carry their own map, so a run of only replays never needs tagpro.eu's maps file
+  const onlyReplays = opt.noFiles || (!ids.length && opt.bulk.every((p) => fs.existsSync(p) && fs.statSync(p).isFile() && isReplay(p)));
+  const mapsPath = opt.mode === 'bulk' && !onlyReplays ? await mapsFile(opt) : null;
   const threads = opt.mode === 'bulk' ? opt.threads : 1;
   const json = writer ? writer.json : null;
   let seq = 0;

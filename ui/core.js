@@ -3,6 +3,8 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const replayReader = require('../replay-reader.js');
+const replayDownload = require('../replay-download.js');
 
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'fetch-ctf-stats.js');
@@ -10,7 +12,8 @@ const PREVIEW_ROWS = 200;
 
 // options: {
 //   source: 'bulk-file' | 'bulk-download' | 'individual',
-//   bulkFiles: [file, ...],                      (bulk-file only)
+//   bulkFiles: [file, ...],                      (bulk-file only; may be empty when links are pasted)
+//   links, replayDelaySeconds, cookie,          pasted links (text), seconds between TagPro requests, the tagpro2 cookie
 //   mapsFile,                                    (both bulk sources; may be empty)
 //   selection: 'all' | 'range' | 'list',         ('all' only with bulk-file)
 //   rangeFirst, rangeLast, idList,
@@ -29,16 +32,25 @@ function startRun(options, onEvent) {
   };
 
   const args = [SCRIPT];
+  const links = sortLinks(options.links);
+  const files = options.source === 'bulk-file' ? options.bulkFiles : [];
   if (options.source === 'individual') args.push('site');
   else if (options.source === 'bulk-download') args.push('bulk', '--download');
-  else {
+  else if (files.length) {
     args.push('bulk');
-    // many paths (some matches x-ed out of a folder) go in a file: a command line has a length limit
-    if (options.bulkFiles.length > 20) args.push('--bulk-list', tempFile('bulk-list.txt', options.bulkFiles.join('\n')));
-    else for (const file of options.bulkFiles) args.push('--bulk', file);
+    // many paths go in a file: a command line has a length limit
+    if (files.length > 20) args.push('--bulk-list', tempFile('bulk-list.txt', files.join('\n')));
+    else for (const file of files) args.push('--bulk', file);
+  } else if (links.eu.length) args.push('site');          // pasted tagpro.eu links, one at a time
+  else args.push('replay');                                 // only replay links
+  if (links.replays.length) {
+    args.push('--replays', tempFile('replays.txt', links.replays.join('\n')));
+    args.push('--replay-delay', String(Math.round(Math.max(2, Number(options.replayDelaySeconds) || 5) * 1000)));
   }
   if (options.source !== 'individual' && options.mapsFile) args.push('--maps', options.mapsFile);
-  if (options.selection === 'all') args.push('--all');
+  if (options.source === 'bulk-file' && !files.length) {
+    if (links.eu.length) args.push('--ids', tempFile('ids.txt', links.eu.join('\n')));
+  } else if (options.selection === 'all') args.push('--all');
   else if (options.selection === 'range') args.push(`${options.rangeFirst}-${options.rangeLast}`);
   else args.push('--ids', tempFile('ids.txt', options.idList));
   if (options.perMatchFile) args.push('--out', options.perMatchFile);
@@ -50,7 +62,8 @@ function startRun(options, onEvent) {
   // process.execPath is Electron; ELECTRON_RUN_AS_NODE makes it run the script as plain Node
   const child = spawn(process.execPath, args, {
     cwd: ROOT,
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', CTF_PROGRESS: '1' },
+    // the cookie goes in the environment, never on the command line (which is shown in the log)
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', CTF_PROGRESS: '1', ...(options.cookie ? { TAGPRO2_COOKIE: options.cookie } : {}) },
   });
 
   let partialLine = '';
@@ -150,58 +163,34 @@ function splitCsvLine(line) {
   return cells;
 }
 
-// what an added file or folder holds, as a tree for the list in the window, by the same rules as
-// fetch-ctf-stats.js: in a folder, single matches named <id>.json and bulk files named like
-// bulk_4174512_4244514.json(.gz); a file chosen on its own is read whatever its name.
-// Only names and the first bytes of each <id>.json are read, so a big folder is quick.
-//   folder: { kind: 'folder', path, name, matches, bulkFiles, children: [...] }   (empty folders left out)
-//   match:  { kind: 'match', path, name, id }
-//   bulk:   { kind: 'bulk', path, name, first, last }   (first/last null when the name doesn't say)
-const SINGLE_NAME = /^(\d+)\.json$/;
-const BULK_NAME = /_(\d+)_(\d+)\.json(\.gz)?$/;
-
-function isSingleMatch(file) {
+// one chosen file: what it is (by what's inside, not its name), or why it can't be used: a replay, a
+// tagpro.eu bulk file, a single tagpro.eu match, or something else / missing
+function fileInfo(where) {
+  const name = path.basename(where);
   try {
-    const fd = fs.openSync(file, 'r');
-    const head = Buffer.alloc(16);
-    const n = fs.readSync(fd, head, 0, 16, 0);
-    fs.closeSync(fd);
-    return /^\s*\{\s*"server"/.test(head.toString('utf8', 0, n));
-  } catch {
-    return false;
-  }
-}
-
-function scanFile(file, direct) {
-  const name = path.basename(file);
-  const single = name.match(SINGLE_NAME);
-  if (single && isSingleMatch(file)) return { kind: 'match', path: file, name, id: Number(single[1]) };
-  const bulk = name.match(BULK_NAME);
-  if (bulk) return { kind: 'bulk', path: file, name, first: Number(bulk[1]), last: Number(bulk[2]) };
-  return direct ? { kind: 'bulk', path: file, name, first: null, last: null } : null;
-}
-
-function scanFolder(dir) {
-  const node = { kind: 'folder', path: dir, name: path.basename(dir), matches: 0, bulkFiles: 0, children: [] };
-  const entries = fs.readdirSync(dir, { withFileTypes: true })
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  for (const e of entries) {
-    const p = path.join(dir, e.name);
-    const child = e.isDirectory() ? scanFolder(p) : e.isFile() ? scanFile(p, false) : null;
-    if (!child || (child.kind === 'folder' && !child.children.length)) continue;
-    node.children.push(child);
-    node.matches += child.kind === 'folder' ? child.matches : child.kind === 'match' ? 1 : 0;
-    node.bulkFiles += child.kind === 'folder' ? child.bulkFiles : child.kind === 'bulk' ? 1 : 0;
-  }
-  return node;
-}
-
-function scanSource(where) {
-  try {
-    return fs.statSync(where).isDirectory() ? scanFolder(where) : scanFile(where, true);
+    if (!fs.statSync(where).isFile()) return { path: where, name, error: 'this is a folder, not a file' };
+    const head = replayReader.peek(where, 400);
+    let kind = null;
+    if (replayReader.looksLikeReplay(head)) kind = 'TagPro replay';
+    else if (/^\s*\{\s*"server"/.test(head)) kind = 'tagpro.eu match';
+    else if (/^\s*\{\s*"\d+"\s*:/.test(head)) kind = 'tagpro.eu bulk file';
+    if (!kind) return { path: where, name, error: 'not a TagPro replay or tagpro.eu match file' };
+    return { path: where, name, kind };
   } catch (error) {
-    return { kind: 'folder', path: where, name: path.basename(where), matches: 0, bulkFiles: 0, children: [], error: error.message };
+    return { path: where, name, error: error.code === 'ENOENT' ? 'file not found' : error.message };
   }
+}
+
+// the lines of pasted links: what each is (see replay-download.js classifyLine), counted, and the
+// lines that are tagpro.eu matches and TagPro replays
+function sortLinks(text) {
+  const out = { eu: [], replays: [], unknown: [] };
+  for (const line of String(text || '').split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const what = replayDownload.classifyLine(line);
+    (what ? (what.kind === 'eu' ? out.eu : out.replays) : out.unknown).push(line.trim());
+  }
+  return out;
 }
 
 // downloads tagpro.eu's maps file (one request) to `file`; returns { maps } or { error }
@@ -220,4 +209,4 @@ async function downloadMaps(file) {
   }
 }
 
-module.exports = { startRun, downloadMaps, scanSource };
+module.exports = { startRun, downloadMaps, fileInfo, sortLinks };

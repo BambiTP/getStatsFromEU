@@ -8,26 +8,49 @@
 </head>
 <body>
   <h1>TagPro CTF Stats</h1>
-  <p class="hint">CTF stats for tagpro.eu matches, worked out the same way as the TagPro League.</p>
+  <p class="hint">CTF stats for tagpro.eu matches and TagPro replays, worked out the same way as the TagPro League.</p>
+
+  <div class="button-row">
+    <button id="login-button" type="button">TagPro login…</button>
+    <span id="login-status" class="hint"></span>
+  </div>
+  <fieldset id="login-panel" hidden>
+    <legend>TagPro login (optional)</legend>
+    <p>Only needed to download older replays from TagPro. Paste your <b>tagpro2</b> cookie (in your browser's
+      developer tools, under Application or Storage, then Cookies for tagpro.koalabeast.com).</p>
+    <p><b>Warning:</b> the tagpro2 cookie lets whoever has it act as you on TagPro. Never share it or post it.
+      I never receive it in any way: it stays on this computer and is only sent to tagpro.koalabeast.com.</p>
+    <p><b>Alternative:</b> you don't need it. Download the replays yourself from TagPro's replay page and add
+      them with "Choose files…".</p>
+    <div class="path-row">
+      <input id="cookie-input" type="password" placeholder="Paste the tagpro2 cookie" autocomplete="off">
+      <button id="cookie-save-button" type="button">Save</button>
+      <button id="cookie-forget-button" type="button">Forget it</button>
+      <button id="login-close-button" type="button">Close</button>
+    </div>
+  </fieldset>
 
   <fieldset id="source-section">
     <legend>1. Where the matches come from</legend>
 
     <label><input type="radio" name="match-source" value="files" checked> Match files on this computer</label>
     <div id="file-options" class="indented">
-      <div id="drop-zone">
-        <p>Drop match files or folders here</p>
-        <div class="button-row">
-          <button id="add-files-button" type="button">Add files…</button>
-          <button id="add-folders-button" type="button">Add folders…</button>
-        </div>
+      <div class="button-row">
+        <button id="add-files-button" type="button">Choose files…</button>
       </div>
-      <p class="hint">A match file is a tagpro.eu bulk file (.json or .json.gz) or one match named after its id,
-        like 4078724.json. A folder means every match file in it and in its folders, so a folder of seasons, one
-        season or one week all work. ▸ opens a folder; ✕ leaves a folder or a match out (＋ puts it back).
-        A match in more than one place is only counted once.</p>
-      <ul id="sources-tree" class="tree"></ul>
+      <p class="hint">Choose tagpro.eu match files (a bulk file, or one match named after its id like 4078724.json)
+        and/or TagPro replays (.ndjson.gz); which is which is worked out from inside each file. Choose one or
+        several (hold Ctrl or Shift in the window); choosing more adds to the list. ✕ removes a file from the list.</p>
+      <ul id="sources-list"></ul>
       <p id="sources-total" class="hint"></p>
+      <label for="links-text">Or paste links, one per line: tagpro.eu matches (downloaded one at a time) and TagPro replays (links or uuids)</label>
+      <textarea id="links-text" rows="3"></textarea>
+      <p id="links-summary" class="hint"></p>
+      <label for="replay-delay-seconds">Seconds between requests to TagPro:</label>
+      <input id="replay-delay-seconds" type="number" min="2" step="1" value="5">
+      <p class="hint"><b>Warning:</b> tagpro.koalabeast.com is very strict about request rates. Ask too fast and you
+        get blocked, often for an hour or more. Keep this at 5 or more (the lowest allowed is 2). A replay needs two
+        requests. If TagPro refuses, the run stops instead of trying again.</p>
     </div>
 
     <label><input type="radio" name="match-source" value="download"> Download from tagpro.eu</label>
