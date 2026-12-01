@@ -25,13 +25,18 @@ function matchSource() {
 
 // show only the parts of the form that apply to the chosen source
 function updateForm() {
-  const files = matchSource() === 'bulk-file';
+  const choice = checkedValue('match-source');
+  const files = choice === 'files';
+  const replays = choice === 'replays';
   byId('file-options').hidden = !files;
-  byId('download-options').hidden = files;
-  byId('maps-section').hidden = matchSource() === 'individual';
+  byId('replay-options').hidden = !replays;
+  byId('download-options').hidden = choice !== 'download';
+  byId('maps-section').hidden = replays || matchSource() === 'individual';
+  // replays are all taken as they are; the match choice only applies to the other sources
+  byId('match-selection-section').hidden = replays;
   // "all matches" only makes sense for files already here
   byId('all-matches-option').hidden = !files;
-  if (!files && checkedValue('match-selection') === 'all') checkRadio('match-selection', 'range');
+  if (!files && !replays && checkedValue('match-selection') === 'all') checkRadio('match-selection', 'range');
 }
 
 // ---------------------------------------------------------------- saved settings (this computer only)
@@ -562,9 +567,11 @@ function addToLog(text) {
 
 function problemWith(options) {
   const links = byId('links-summary').textContent;
-  if (options.source === 'bulk-file' && !options.bulkFiles.length && !options.links.trim()) return 'Choose some files or paste some links first.';
-  if (options.bulkFiles.length && /tagpro\.eu match/.test(links)) return 'Use either chosen files or pasted tagpro.eu links, not both (pasted replay links work with files).';
-  if (options.source === 'bulk-file' && !options.bulkFiles.length && !/match|replay/.test(links)) return 'None of the pasted lines were recognised.';
+  const replays = checkedValue('match-source') === 'replays';
+  if (replays && !options.links.trim()) return 'Paste some replay links or uuids first.';
+  if (replays && /tagpro\.eu match/.test(links)) return 'Some pasted lines are tagpro.eu matches. Use "Download from tagpro.eu" for those (replays only here).';
+  if (replays && !/replay/.test(links)) return 'None of the pasted lines were recognised as replays.';
+  if (options.source === 'bulk-file' && !replays && !options.bulkFiles.length) return 'Choose some files first.';
   const filesRun = options.source !== 'bulk-file' || options.bulkFiles.length;
   if (filesRun && options.selection === 'range' && (options.rangeFirst === '' || options.rangeLast === '')) return 'Fill in both ends of the range.';
   if (filesRun && options.selection === 'list' && !options.idList.trim()) return 'Type or paste some match ids.';
@@ -581,8 +588,8 @@ function problemWith(options) {
 byId('run-button').onclick = async () => {
   const options = {
     source: matchSource(),
-    bulkFiles: sourcePaths(),
-    links: byId('links-text').value,
+    bulkFiles: checkedValue('match-source') === 'replays' ? [] : sourcePaths(),
+    links: checkedValue('match-source') === 'replays' ? byId('links-text').value : '',
     replayDelaySeconds: Number(byId('replay-delay-seconds').value) || 5,
     mapsFile: byId('maps-file-path').value.trim(),
     selection: checkedValue('match-selection'),

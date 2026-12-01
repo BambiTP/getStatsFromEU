@@ -27,13 +27,20 @@
         <button id="add-files-button" type="button">Choose files…</button>
       </div>
       <p class="hint">Choose tagpro.eu match files (a bulk file, or one match named after its id like 4078724.json)
-        and/or TagPro replays (.ndjson.gz); which is which is worked out from inside each file. Choose one or
+        and/or TagPro replays you already downloaded (.ndjson.gz); which is which is worked out from inside each file. Choose one or
         several (hold Ctrl or Shift in the window); choosing more adds to the list. ✕ removes a file from the list.</p>
       <ul id="sources-list"></ul>
       <p id="sources-total" class="hint"></p>
-      <label for="links-text">Or paste links, one per line: tagpro.eu matches (downloaded one at a time) and TagPro replays (links or uuids)</label>
-      <textarea id="links-text" rows="3"></textarea>
+    </div>
+
+    <label><input type="radio" name="match-source" value="replays"> Download TagPro replays from tagpro.koalabeast.com</label>
+    <div id="replay-options" class="indented">
+      <label for="links-text">Replay links or uuids, one per line</label>
+      <textarea id="links-text" rows="4"></textarea>
       <p id="links-summary" class="hint"></p>
+      <p class="hint">Recent replays download without logging in. Older ones need your TagPro login (Settings tab).
+        Requests are spaced out so TagPro doesn't block you; the time between them is in the Settings tab too.
+        Downloaded replays are kept in the "cache" folder.</p>
     </div>
 
     <label><input type="radio" name="match-source" value="download"> Download from tagpro.eu</label>
