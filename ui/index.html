@@ -33,22 +33,21 @@
       <p id="sources-total" class="hint"></p>
     </div>
 
-    <label><input type="radio" name="match-source" value="replays"> Download TagPro replays from tagpro.koalabeast.com</label>
-    <div id="replay-options" class="indented">
-      <label for="links-text">Replay links or uuids, one per line</label>
-      <textarea id="links-text" rows="4"></textarea>
-      <p id="links-summary" class="hint"></p>
-      <p class="hint">Recent replays download without logging in. Older ones need your TagPro login (Settings tab).
-        Requests are spaced out so TagPro doesn't block you; the time between them is in the Settings tab too.
-        Downloaded replays are kept in the "cache" folder.</p>
-    </div>
-
-    <label><input type="radio" name="match-source" value="download"> Download from tagpro.eu</label>
+    <label><input type="radio" name="match-source" value="download"> Download</label>
     <div id="download-options" class="indented">
-      <label><input type="radio" name="download-way" value="bulk" checked> In big pieces (fast)</label>
+      <label><input type="radio" name="download-way" value="bulk" checked> tagpro.eu matches in big pieces (fast)</label>
       <p class="hint indented">Downloads the matches in big pieces and keeps them in the app's "cache" folder for next time.</p>
-      <label><input type="radio" name="download-way" value="individual"> One match at a time</label>
+      <label><input type="radio" name="download-way" value="individual"> tagpro.eu matches one at a time</label>
       <p class="hint indented">One request every 2 seconds, so best for a few hundred matches at most. Downloaded matches are kept in the "cache" folder.</p>
+      <label><input type="radio" name="download-way" value="replays"> TagPro replays from tagpro.koalabeast.com</label>
+      <div id="replay-options" class="indented">
+        <label for="links-text">Replay links or uuids, one per line</label>
+        <textarea id="links-text" rows="4"></textarea>
+        <p id="links-summary" class="hint"></p>
+        <p class="hint">Recent replays download without logging in. Older ones need your TagPro login (Settings tab).
+          Requests are spaced out so TagPro doesn't block you; the time between them is in the Settings tab too.
+          Downloaded replays are kept in the "cache" folder.</p>
+      </div>
     </div>
 
   </fieldset>

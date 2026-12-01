@@ -20,17 +20,18 @@ const checkRadio = (name, value) => {
 // 'bulk-file' (files on this computer), 'bulk-download' (big pieces) or 'individual' (one at a time)
 function matchSource() {
   if (checkedValue('match-source') !== 'download') return 'bulk-file';
-  return checkedValue('download-way') === 'individual' ? 'individual' : 'bulk-download';
+  return checkedValue('download-way') === 'individual' ? 'individual' : checkedValue('download-way') === 'replays' ? 'bulk-file' : 'bulk-download';
 }
+// TagPro replays to download (links or uuids)?
+const replaysChosen = () => checkedValue('match-source') === 'download' && checkedValue('download-way') === 'replays';
 
 // show only the parts of the form that apply to the chosen source
 function updateForm() {
-  const choice = checkedValue('match-source');
-  const files = choice === 'files';
-  const replays = choice === 'replays';
+  const files = checkedValue('match-source') === 'files';
+  const replays = replaysChosen();
   byId('file-options').hidden = !files;
+  byId('download-options').hidden = files;
   byId('replay-options').hidden = !replays;
-  byId('download-options').hidden = choice !== 'download';
   byId('maps-section').hidden = replays || matchSource() === 'individual';
   // replays are all taken as they are; the match choice only applies to the other sources
   byId('match-selection-section').hidden = replays;
@@ -567,7 +568,7 @@ function addToLog(text) {
 
 function problemWith(options) {
   const links = byId('links-summary').textContent;
-  const replays = checkedValue('match-source') === 'replays';
+  const replays = replaysChosen();
   if (replays && !options.links.trim()) return 'Paste some replay links or uuids first.';
   if (replays && /tagpro\.eu match/.test(links)) return 'Some pasted lines are tagpro.eu matches. Use "Download from tagpro.eu" for those (replays only here).';
   if (replays && !/replay/.test(links)) return 'None of the pasted lines were recognised as replays.';
@@ -588,8 +589,8 @@ function problemWith(options) {
 byId('run-button').onclick = async () => {
   const options = {
     source: matchSource(),
-    bulkFiles: checkedValue('match-source') === 'replays' ? [] : sourcePaths(),
-    links: checkedValue('match-source') === 'replays' ? byId('links-text').value : '',
+    bulkFiles: replaysChosen() ? [] : sourcePaths(),
+    links: replaysChosen() ? byId('links-text').value : '',
     replayDelaySeconds: Number(byId('replay-delay-seconds').value) || 5,
     mapsFile: byId('maps-file-path').value.trim(),
     selection: checkedValue('match-selection'),
@@ -760,7 +761,8 @@ loadSettings();
 // an older version's choices: "bulk" with a bulk-source, or "individual"
 {
   const old = readSaved(SETTINGS_KEY, {});
-  if (old['match-source'] === 'individual') { checkRadio('match-source', 'download'); checkRadio('download-way', 'individual'); }
+  if (old['match-source'] === 'replays') { checkRadio('match-source', 'download'); checkRadio('download-way', 'replays'); }
+  else if (old['match-source'] === 'individual') { checkRadio('match-source', 'download'); checkRadio('download-way', 'individual'); }
   else if (old['match-source'] === 'bulk' && old['bulk-source'] === 'download') { checkRadio('match-source', 'download'); checkRadio('download-way', 'bulk'); }
 }
 updateForm();
