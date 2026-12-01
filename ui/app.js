@@ -42,7 +42,7 @@ function updateForm() {
 
 // ---------------------------------------------------------------- saved settings (this computer only)
 
-const SAVED_INPUTS = ['links-text', 'replay-delay-seconds', 'maps-file-path', 'range-first-id', 'range-last-id', 'match-id-list',
+const SAVED_INPUTS = ['links-text', 'replay-delay-seconds', 'eu-delay-seconds', 'maps-file-path', 'range-first-id', 'range-last-id', 'match-id-list',
   'output-format', 'per-match-file-path', 'combined-file-path'];
 const SAVED_CHECKBOXES = ['write-per-match-checkbox', 'write-combined-checkbox', 'combine-names-checkbox'];
 const SAVED_RADIOS = ['match-source', 'download-way', 'match-selection'];
@@ -592,6 +592,7 @@ byId('run-button').onclick = async () => {
     bulkFiles: replaysChosen() ? [] : sourcePaths(),
     links: replaysChosen() ? byId('links-text').value : '',
     replayDelaySeconds: Number(byId('replay-delay-seconds').value) || 5,
+    euDelaySeconds: Number(byId('eu-delay-seconds').value) || 2,
     mapsFile: byId('maps-file-path').value.trim(),
     selection: checkedValue('match-selection'),
     rangeFirst: byId('range-first-id').value,

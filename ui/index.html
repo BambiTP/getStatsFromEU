@@ -167,6 +167,13 @@
         get blocked, often for an hour or more. Keep this at 5 or more (the lowest allowed is 2). A replay needs two
         requests. If TagPro refuses, the run stops instead of trying again.</p>
     </fieldset>
+    <fieldset id="eu-settings-section">
+      <legend>tagpro.eu requests</legend>
+      <label for="eu-delay-seconds">Seconds between requests to tagpro.eu (when downloading matches):</label>
+      <input id="eu-delay-seconds" type="number" min="2" step="1" value="2">
+      <p class="hint">The lowest allowed is 2. Raise it to be gentler on tagpro.eu when downloading many matches
+        one at a time.</p>
+    </fieldset>
     <fieldset id="maps-section">
       <legend>Maps file</legend>
     <div id="maps-options">

@@ -13,6 +13,7 @@ const PREVIEW_ROWS = 200;
 // options: {
 //   source: 'bulk-file' | 'bulk-download' | 'individual',
 //   bulkFiles: [file, ...],                      (bulk-file only; may be empty when links are pasted)
+//   euDelaySeconds,                              seconds between tagpro.eu requests (at least 2)
 //   links, replayDelaySeconds, cookie,          pasted links (text), seconds between TagPro requests, the tagpro2 cookie
 //   mapsFile,                                    (both bulk sources; may be empty)
 //   selection: 'all' | 'range' | 'list',         ('all' only with bulk-file)
@@ -43,6 +44,7 @@ function startRun(options, onEvent) {
     else for (const file of files) args.push('--bulk', file);
   } else if (links.eu.length) args.push('site');          // pasted tagpro.eu links, one at a time
   else args.push('replay');                                 // only replay links
+  args.push('--delay', String(Math.round(Math.max(2, Number(options.euDelaySeconds) || 2) * 1000)));
   if (links.replays.length) {
     args.push('--replays', tempFile('replays.txt', links.replays.join('\n')));
     args.push('--replay-delay', String(Math.round(Math.max(2, Number(options.replayDelaySeconds) || 5) * 1000)));
